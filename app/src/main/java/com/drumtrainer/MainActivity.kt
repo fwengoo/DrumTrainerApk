@@ -32,14 +32,8 @@ class MainActivity : Activity() {
     fun showKitSetup() = show(KitSetupScreen(this))
     fun showCalibration() = show(CalibrationScreen(this))
     fun showSong(song: SongInfo) = show(SongScreen(this, song))
-    /** Song tapped: first-run setup if needed, otherwise straight to difficulty choice. */
-    fun openSong(song: SongInfo) {
-        when {
-            !kitDone -> show(KitSetupScreen(this) { openSong(song) })
-            !calibrated -> show(CalibrationScreen(this) { openSong(song) })
-            else -> showSong(song)
-        }
-    }
+    /** Song tapped: straight to difficulty choice. */
+    fun openSong(song: SongInfo) = showSong(song)      // setup is optional: Kit setup / Timing live on the song list
 
     private fun immersive() {
         @Suppress("DEPRECATION")

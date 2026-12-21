@@ -196,6 +196,7 @@ class SongScreen(private val act: MainActivity, private val song: SongInfo) : Sc
         val foot = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, act.dp(14), 0, 0) }
         foot.addView(act.button("Back") { act.showLibrary() })
         foot.addView(act.button("Options") { optionsHost.visibility = View.VISIBLE }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
+        foot.addView(act.button("Play without kit") { start(sel, true) }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
         foot.addView(View(act), lp(0, 0, 1f))
         foot.addView(act.label("Speed ${(act.prefs.getFloat("speed", 1f) * 100).toInt()}%", 12f, Ui.DIM))
         col.addView(foot)
@@ -218,9 +219,9 @@ class SongScreen(private val act: MainActivity, private val song: SongInfo) : Sc
         startBtn.requestFocus()
     }
 
-    private fun start(d: Difficulty) {
+    private fun start(d: Difficulty, watch: Boolean = false) {
         act.prefs.edit().putString("diff_${song.dir.name}", d.name).apply()
-        act.show(PlayScreen(act, song, d, sets[d]!!))
+        act.show(PlayScreen(act, song, d, sets[d]!!, watch))
     }
 
     override fun onBack() {
@@ -232,8 +233,9 @@ class SongScreen(private val act: MainActivity, private val song: SongInfo) : Sc
 
 class PlayScreen(
     private val act: MainActivity, private val song: SongInfo,
-    private val difficulty: Difficulty, private val notes: List<Note>
+    private val difficulty: Difficulty, private val notes: List<Note>, private val watch: Boolean = false
 ) : Screen {
+    private var scoreCard: View? = null
     override val root = FrameLayout(act)
     private val video = BackgroundVideo(act)
     private val dim = View(act)
@@ -318,6 +320,8 @@ class PlayScreen(
         nums.addView(pct); nums.addView(pts)
         card.addView(nums)
         card.addView(grade, lp(WRAP, WRAP).apply { leftMargin = act.dp(16) })
+        scoreCard = card
+        if (watch) card.visibility = View.GONE
         root.addView(card, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
             .apply { setMargins(act.dp(24) + act.safe(), act.dp(18) + act.safe(), 0, 0) })
 
@@ -368,7 +372,7 @@ class PlayScreen(
         panelHost.visibility = View.GONE
         options.refresh(); applyDim()
         s.engine.speed = options.speed()
-        s.engine.drumsOn = act.prefs.getBoolean("drums", false) && difficulty == Difficulty.HARD
+        s.engine.drumsOn = act.prefs.getBoolean("drums", false) && (difficulty == Difficulty.HARD || watch)
         s.engine.metronome = act.prefs.getBoolean("metro", false)
         s.offsetMs = act.offsetFor(options.speed())
         val resume = started
@@ -377,7 +381,7 @@ class PlayScreen(
         s.engine.start(from, if (resume) 0.0 else 60.0 / song.chart.bpm)
         s.speed = s.engine.effSpeed
         s.running = true; started = true
-        act.hitListener = { lane, _, nanos ->
+        if (!watch) act.hitListener = { lane, _, nanos ->
             if (lane >= 0 && s.running) {
                 val t = s.engine.songTimeAt(nanos) - s.offsetMs / 1000.0 * s.speed
                 val q = s.scoring.onHit(lane, t, s.speed.toDouble())
@@ -449,6 +453,7 @@ class PlayScreen(
         val s = session ?: return
         s.engine.stop(); s.running = false; started = false
         act.hitListener = null
+        if (watch) { act.showSong(song); return }
         val sc = s.scoring; val p = sc.percentTotal()
         val g = sc.grade(p)
         val gc = Ui.gradeColor(g)
