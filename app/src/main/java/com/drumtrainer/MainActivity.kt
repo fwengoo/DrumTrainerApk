@@ -48,6 +48,15 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
     }
 
+    fun bestFor(song: SongInfo, d: Difficulty): Float = prefs.getFloat("best_${song.dir.name}_${d.name}", -1f)
+    fun bestOverall(song: SongInfo): Float = Difficulty.values().maxOf { bestFor(song, it) }
+    /** Stores the score if it beats the old one. Returns true only when it beat a previous best (not on a first play). */
+    fun saveBest(song: SongInfo, d: Difficulty, pct: Float): Boolean {
+        val key = "best_${song.dir.name}_${d.name}"
+        val old = prefs.getFloat(key, -1f)
+        if (pct > old) prefs.edit().putFloat(key, pct).apply()
+        return old >= 0f && pct > old
+    }
     val kitDone get() = prefs.getBoolean("kit_done_v2", false)
     fun videoFor(song: SongInfo): String? = prefs.getString("vid_${song.dir.name}", null)
     fun setVideo(song: SongInfo, id: String?) { prefs.edit().apply { if (id == null) remove("vid_${song.dir.name}") else putString("vid_${song.dir.name}", id) }.apply() }

@@ -141,7 +141,7 @@ class KitSetupScreen(private val act: MainActivity, private val onDone: (() -> U
 
     init {
         root.orientation = LinearLayout.HORIZONTAL
-        root.setBackgroundColor(Ui.BG)
+        root.background = PartyDrawable()
         root.setPadding(act.dp(24) + act.safe(), act.dp(16) + act.safe(), act.dp(24) + act.safe(), act.dp(16) + act.safe())
         root.addView(diagram, lp(0, MATCH, 1.25f))
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(24), 0, 0, 0) }

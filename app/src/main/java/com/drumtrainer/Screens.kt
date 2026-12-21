@@ -2,7 +2,9 @@ package com.drumtrainer
 
 import android.app.AlertDialog
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.os.Handler
 import android.os.Looper
@@ -18,26 +20,43 @@ import kotlin.math.min
 class LibraryScreen(private val act: MainActivity) : Screen {
     override val root = LinearLayout(act)
 
+    private val palettes = arrayOf(
+        Pair(Ui.PINK, Color.parseColor("#FF9A3D")), Pair(Ui.CYAN, Ui.PURPLE),
+        Pair(Ui.LIME, Color.parseColor("#14C8A0")), Pair(Ui.YELLOW, Color.parseColor("#FF5F6D")),
+        Pair(Ui.PURPLE, Ui.PINK)
+    )
+
     init {
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Ui.BG)
+        root.background = PartyDrawable()
         root.setPadding(act.dp(32) + act.safe(), act.dp(20) + act.safe(), act.dp(32) + act.safe(), act.dp(20) + act.safe())
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(act.label("Drum Trainer", 30f, Ui.TEXT, true), lp(0, WRAP, 1f))
-        val kit = act.label(act.midi.status, 14f, if (act.midi.connected) Ui.GREEN else Ui.RED)
+        head.addView(act.logo("DRUM TRAINER", 36f), lp(0, WRAP, 1f))
+        val kit = act.chip("", Ui.PINK).also { it.showKit(act.midi.connected, act.midi.status) }
         head.addView(kit)
         root.addView(head)
-        act.midi.onStatus = { s -> act.runOnUiThread { kit.text = s; kit.setTextColor(if (act.midi.connected) Ui.GREEN else Ui.RED) } }
+        act.midi.onStatus = { s -> act.runOnUiThread { kit.showKit(act.midi.connected, s) } }
 
         val songs = Library.list(act)
         if (songs.isEmpty()) {
-            root.addView(act.label(
-                "No songs yet.\n\nMake one on your PC with Drum Chart Maker, copy the .drumsong file to this phone, then tap Import.",
-                17f, Ui.DIM).apply { setPadding(0, act.dp(40), 0, 0) }, lp(MATCH, 0, 1f))
+            val empty = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(act.dp(30), act.dp(30), act.dp(30), act.dp(30))
+                background = act.glassBg(24)
+            }
+            empty.addView(act.label("No songs yet", 30f, Ui.YELLOW, true))
+            empty.addView(act.label("Make songs with Drum Chart Maker on your PC, copy the .drumsong files to this device, then tap Import songs.",
+                17f, Ui.DIM).apply { gravity = Gravity.CENTER; setPadding(0, act.dp(10), 0, 0) })
+            root.addView(empty, lp(MATCH, 0, 1f).apply { topMargin = act.dp(18) })
         } else {
             val list = ListView(act)
-            list.divider = null
-            list.selector = ColorDrawable(Color.argb(70, 255, 140, 26))
+            list.divider = ColorDrawable(Color.TRANSPARENT)
+            list.dividerHeight = act.dp(12)
+            list.isVerticalScrollBarEnabled = false
+            list.overScrollMode = View.OVER_SCROLL_NEVER
+            list.selector = GradientDrawable().apply {
+                cornerRadius = act.dp(20).toFloat(); setColor(Color.TRANSPARENT); setStroke(act.dp(4), Color.WHITE)
+            }
             list.setDrawSelectorOnTop(true)
             list.adapter = object : BaseAdapter() {
                 override fun getCount() = songs.size
@@ -45,15 +64,39 @@ class LibraryScreen(private val act: MainActivity) : Screen {
                 override fun getItemId(p: Int) = p.toLong()
                 override fun getView(p: Int, v: View?, parent: ViewGroup): View {
                     val s = songs[p]
-                    return LinearLayout(act).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(act.dp(16), act.dp(12), act.dp(16), act.dp(12))
-                        setBackgroundColor(if (p % 2 == 0) Ui.PANEL else Ui.BG)
-                        addView(act.label(s.chart.title, 20f, Ui.TEXT, true))
-                        addView(act.label(
-                            (if (s.chart.artist.isNotEmpty()) s.chart.artist + "   " else "") +
-                                "${s.chart.bpm.toInt()} BPM   ${s.chart.notes.size} notes", 13f, Ui.DIM))
+                    val row = LinearLayout(act).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        setPadding(act.dp(14), act.dp(12), act.dp(20), act.dp(12))
+                        background = act.glassBg(20, Color.argb(130, 255, 255, 255))
                     }
+                    val pal = palettes[Math.abs(s.chart.title.hashCode()) % palettes.size]
+                    val art = TextView(act).apply {
+                        text = "\u266A"; gravity = Gravity.CENTER
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f * act.uiScale())
+                        setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+                        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(pal.first, pal.second))
+                            .apply { cornerRadius = act.dp(16).toFloat() }
+                    }
+                    row.addView(art, lp(act.dp(76), act.dp(76)))
+                    val mid = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(act.dp(16), 0, act.dp(8), 0) }
+                    mid.addView(act.label(s.chart.title, 22f, Ui.TEXT, true))
+                    if (s.chart.artist.isNotEmpty()) mid.addView(act.label(s.chart.artist, 14f, Ui.DIM))
+                    val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(6), 0, 0) }
+                    chips.addView(act.chip("${s.chart.bpm.toInt()} BPM", Ui.CYAN))
+                    chips.addView(act.chip("${s.chart.notes.size} notes", Ui.YELLOW), lp(WRAP, WRAP).apply { leftMargin = act.dp(8) })
+                    mid.addView(chips)
+                    row.addView(mid, lp(0, WRAP, 1f))
+                    val best = act.bestOverall(s)
+                    val badge = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+                    if (best >= 0f) {
+                        val g = gradeFor(best.toDouble())
+                        badge.addView(act.label(g, 38f, Ui.gradeColor(g), true))
+                        badge.addView(act.label("best ${best.toInt()}%", 12f, Ui.DIM))
+                    } else {
+                        badge.addView(act.chip("NEW", Ui.PINK, Color.WHITE))
+                    }
+                    row.addView(badge)
+                    return row
                 }
             }
             list.setOnItemClickListener { _, _, p, _ -> act.openSong(songs[p]) }
@@ -63,9 +106,9 @@ class LibraryScreen(private val act: MainActivity) : Screen {
                     .setNegativeButton("Cancel", null).show()
                 true
             }
-            root.addView(list, lp(MATCH, 0, 1f).apply { topMargin = act.dp(14) })
+            root.addView(list, lp(MATCH, 0, 1f).apply { topMargin = act.dp(16) })
         }
-        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(12), 0, 0) }
+        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(14), 0, 0) }
         row.addView(act.button("Import songs", songs.isEmpty()) { act.pickFiles() })
         row.addView(act.button(if (act.kitDone) "Kit setup" else "Set up my kit (do this first)", !act.kitDone) { act.showKitSetup() },
             lp(WRAP, WRAP).apply { leftMargin = act.dp(12) })
@@ -78,6 +121,9 @@ class LibraryScreen(private val act: MainActivity) : Screen {
     override fun destroy() { act.midi.onStatus = null }
 }
 
+/** Letter grade for a percentage (same bands as Scoring.grade). */
+fun gradeFor(p: Double) = when { p >= 95 -> "S"; p >= 90 -> "A"; p >= 80 -> "B"; p >= 70 -> "C"; p >= 60 -> "D"; else -> "F" }
+
 class CalibrationScreen(private val act: MainActivity, private val onDone: (() -> Unit)? = null) : Screen {
     override val root = LinearLayout(act)
     private val handler = Handler(Looper.getMainLooper())
@@ -87,16 +133,16 @@ class CalibrationScreen(private val act: MainActivity, private val onDone: (() -
     private val lastHit = act.label("Hit any pad to check it is detected.", 22f, Ui.TEXT, true)
     private val info = act.label("", 15f, Ui.DIM)
     private val offsetLabel = act.label("", 18f, Ui.ORANGE, true)
-    private val kit = act.label(act.midi.status, 14f, if (act.midi.connected) Ui.GREEN else Ui.RED)
+    private val kit = act.chip("", Ui.PINK).also { it.showKit(act.midi.connected, act.midi.status) }
     private lateinit var go: Button
     private var offset = act.offsetFor(1f)
 
     init {
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Ui.BG)
+        root.background = PartyDrawable()
         root.setPadding(act.dp(32) + act.safe(), act.dp(20) + act.safe(), act.dp(32) + act.safe(), act.dp(20) + act.safe())
         root.addView(act.label("Kit check & timing", 28f, Ui.TEXT, true))
-        root.addView(kit)
+        root.addView(kit, lp(WRAP, WRAP).apply { topMargin = act.dp(6) })
         root.addView(lastHit, lp(WRAP, WRAP).apply { topMargin = act.dp(24) })
         root.addView(info, lp(WRAP, WRAP).apply { topMargin = act.dp(8) })
         info.text = "To set your timing: press Start, then hit any pad exactly on each click (20 clicks)."
@@ -107,7 +153,7 @@ class CalibrationScreen(private val act: MainActivity, private val onDone: (() -
         row.addView(act.button("Back") { act.showLibrary() }, lp(WRAP, WRAP).apply { leftMargin = act.dp(12) })
         root.addView(row)
         showOffset()
-        act.midi.onStatus = { s -> act.runOnUiThread { kit.text = s; kit.setTextColor(if (act.midi.connected) Ui.GREEN else Ui.RED) } }
+        act.midi.onStatus = { s -> act.runOnUiThread { kit.showKit(act.midi.connected, s) } }
         act.hitListener = { lane, note, nanos ->
             val e = engine
             if (e != null) synchronized(hits) { hits.add(e.songTimeAt(nanos)) }

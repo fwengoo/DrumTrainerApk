@@ -9,6 +9,8 @@
 
     <application
         android:label="Drum Trainer"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:largeHeap="true"
         android:banner="@drawable/banner"
         android:hardwareAccelerated="true"

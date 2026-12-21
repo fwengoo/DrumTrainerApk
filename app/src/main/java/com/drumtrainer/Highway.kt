@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.exp
 
 /** The 3D scrolling note highway. The song clock comes from [Session.visualTime] at the moment each frame is drawn. */
 class Highway : GLSurfaceView.Renderer {
@@ -115,7 +116,8 @@ void main(){
     private fun colX(col: Int) = -HW + (col + 0.5f) * COLW
 
     private val white = floatArrayOf(1f, 1f, 1f)
-    private val asphalt = floatArrayOf(0.07f, 0.075f, 0.11f)
+    private val asphalt = floatArrayOf(0.10f, 0.06f, 0.20f)
+    private val pink = floatArrayOf(1f, 0.24f, 0.60f)
     private val grey = floatArrayOf(0.5f, 0.52f, 0.6f)
 
     /** One drum gem; [scale] > 1 is used for hit flashes. */
@@ -135,10 +137,12 @@ void main(){
 
     override fun onDrawFrame(gl: GL10?) {
         val ba = backdropAlpha
-        GLES20.glClearColor(0.027f, 0.03f, 0.06f, if (ba < 1f) 0f else 1f)
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        val s = session ?: return
+        val s0 = session
         val now = System.nanoTime()
+        val pulse = if (s0 != null) beatPulse(s0.chart.beats, s0.visualTime(now)) else 0f
+        GLES20.glClearColor(0.09f + 0.06f * pulse, 0.03f + 0.015f * pulse, 0.21f + 0.10f * pulse, if (ba < 1f) 0f else 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        val s = s0 ?: return
         val t = s.visualTime(now)
         n = 0
 
@@ -146,14 +150,14 @@ void main(){
         quad(-HW - 0.06f, HW + 0.06f, 0.9f, -ZFAR, asphalt, ba)
         for (c in 0 until Lane.COLUMNS) {
             val rgb = Lane.RGB[Lane.COLUMN_LANE[c]]
-            quad(-HW + c * COLW, -HW + (c + 1) * COLW, 0.9f, -ZFAR, rgb, 0.07f)
+            quad(-HW + c * COLW, -HW + (c + 1) * COLW, 0.9f, -ZFAR, rgb, 0.11f + 0.07f * pulse)
         }
         for (c in 0..Lane.COLUMNS) {
             val x = -HW + c * COLW
-            quad(x - 0.007f, x + 0.007f, 0.9f, -ZFAR, grey, 0.35f)
+            quad(x - 0.007f - 0.004f * pulse, x + 0.007f + 0.004f * pulse, 0.9f, -ZFAR, grey, 0.35f + 0.3f * pulse)
         }
-        quad(-HW - 0.06f, -HW - 0.03f, 0.9f, -ZFAR, Lane.RGB[0], 0.7f)
-        quad(HW + 0.03f, HW + 0.06f, 0.9f, -ZFAR, Lane.RGB[0], 0.7f)
+        quad(-HW - 0.07f, -HW - 0.02f, 0.9f, -ZFAR, pink, 0.75f + 0.25f * pulse)
+        quad(HW + 0.02f, HW + 0.07f, 0.9f, -ZFAR, pink, 0.75f + 0.25f * pulse)
 
         // beat lines
         val beats = s.chart.beats
@@ -175,10 +179,11 @@ void main(){
             if (live) {
                 val q = s.flashQ[lane]
                 val burst = if (q == 3) white else if (q == 2) floatArrayOf(0.5f, 1f, 0.6f) else rgb
-                gem(lane, 0f, burst, 0.55f * (1f - age / 220f), 1f + age / 220f * 0.8f)
+                gem(lane, 0f, burst, 0.75f * (1f - age / 220f), 1f + age / 220f * 1.5f)
             }
         }
-        quad(-HW - 0.06f, HW + 0.06f, 0.025f, -0.025f, white, 0.85f)
+        quad(-HW - 0.10f, HW + 0.10f, 0.10f, -0.10f, pink, 0.16f + 0.30f * pulse)
+        quad(-HW - 0.06f, HW + 0.06f, 0.025f + 0.012f * pulse, -0.025f - 0.012f * pulse, white, 0.9f)
 
         // notes, far to near; the kick bars go underneath the pads
         val nt = s.noteT; val nl = s.noteLane
@@ -192,7 +197,11 @@ void main(){
                 val kick = nl[i] == Lane.KICK
                 if ((pass == 0) == kick && st[i].toInt() != 1) {
                     val z = -((nt[i] - t) * SCROLL).toFloat()
-                    if (st[i].toInt() == 2) gem(nl[i], z, grey, 0.3f) else gem(nl[i], z, Lane.RGB[nl[i]], 1f)
+                    if (st[i].toInt() == 2) gem(nl[i], z, grey, 0.3f)
+                    else {
+                        gem(nl[i], z, Lane.RGB[nl[i]], 0.30f, if (kick) 1.12f else 1.45f)   // soft glow halo
+                        gem(nl[i], z, Lane.RGB[nl[i]], 1f)
+                    }
                 }
                 i--
             }
@@ -210,6 +219,16 @@ void main(){
         GLES20.glVertexAttribPointer(3, 1, GLES20.GL_FLOAT, false, 40, 36)
         for (a in 0..3) GLES20.glEnableVertexAttribArray(a)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, n)
+    }
+
+    /** 1.0 right on a beat, fading quickly to 0: drives the glow that pumps with the music. */
+    private fun beatPulse(beats: DoubleArray, t: Double): Float {
+        if (beats.size < 2 || t < beats[0]) return 0f
+        val i = lowerBound(beats, t + 1e-6) - 1
+        if (i < 0 || i >= beats.size - 1) return 0f
+        val period = beats[i + 1] - beats[i]
+        if (period <= 0.0) return 0f
+        return exp(-((t - beats[i]) / period).toFloat() * 5f)
     }
 
     private fun lowerBound(a: DoubleArray, x: Double): Int {
