@@ -97,34 +97,47 @@ class Strip(ctx: Context) : View(ctx) {
 }
 
 
-/** Small line icon of the kit piece for a lane (legend). */
-class KitIcon(ctx: Context, private val lane: Int, private val col: Int) : View(ctx) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val r = RectF()
+/** Corner kit map (Alesis Nitro Pro layout, drummer's view): every pad in its lane colour, lighting up when its note arrives. */
+class KitMiniMap(ctx: Context) : View(ctx) {
+    private val pos = arrayOf(
+        floatArrayOf(0.50f, 0.84f, 0.115f), floatArrayOf(0.33f, 0.64f, 0.105f), floatArrayOf(0.14f, 0.50f, 0.105f),
+        floatArrayOf(0.37f, 0.35f, 0.085f), floatArrayOf(0.52f, 0.31f, 0.085f), floatArrayOf(0.67f, 0.35f, 0.085f),
+        floatArrayOf(0.22f, 0.21f, 0.105f), floatArrayOf(0.81f, 0.27f, 0.105f)
+    )
+    private val tag = arrayOf("KICK", "SNARE", "HAT", "T1", "T2", "T3", "CRASH", "RIDE")
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private var lit = 0
+    private val hitAt = LongArray(8)
+
+    fun setLit(mask: Int) { if (mask != lit) { lit = mask; invalidate() } }
+    fun hit(lane: Int) { if (lane in 0..7) { hitAt[lane] = System.nanoTime(); postInvalidateOnAnimation() } }
+    private fun rgb(l: Int) = Color.rgb((Lane.RGB[l][0] * 255).toInt(), (Lane.RGB[l][1] * 255).toInt(), (Lane.RGB[l][2] * 255).toInt())
+
     override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        p.style = Paint.Style.STROKE; p.color = col; p.strokeWidth = w * 0.09f; p.strokeCap = Paint.Cap.ROUND
-        fun drum(top: Float, bottom: Float, wide: Float) {
-            val cx = w / 2; val ry = h * 0.09f
-            r.set(cx - wide, top - ry, cx + wide, top + ry); c.drawOval(r, p)
-            c.drawLine(cx - wide, top, cx - wide, bottom, p); c.drawLine(cx + wide, top, cx + wide, bottom, p)
-            c.drawArc(RectF(cx - wide, bottom - ry, cx + wide, bottom + ry), 0f, 180f, false, p)
-        }
-        fun cymbal(y: Float, wide: Float, stand: Boolean) {
-            val cx = w / 2
-            c.drawLine(cx - wide, y + h * 0.05f, cx + wide, y - h * 0.05f, p)
-            if (stand) c.drawLine(cx, y, cx, h * 0.92f, p)
-        }
-        when (lane) {
-            Lane.KICK -> {
-                c.drawCircle(w * 0.5f, h * 0.5f, w * 0.38f, p)
-                p.style = Paint.Style.FILL; c.drawCircle(w * 0.5f, h * 0.5f, w * 0.1f, p)
+        val s = minOf(width, height).toFloat()
+        val ox = (width - s) / 2f; val oy = (height - s) / 2f
+        val now = System.nanoTime()
+        text.textSize = s * 0.062f
+        var again = false
+        for (l in intArrayOf(0, 5, 3, 4, 1, 2, 6, 7)) {
+            val x = ox + pos[l][0] * s; val y = oy + pos[l][1] * s; val r = pos[l][2] * s
+            val col = rgb(l)
+            val on = (lit shr l) and 1 == 1
+            if (on) {
+                fill.color = col; fill.alpha = 70; c.drawCircle(x, y, r * 1.55f, fill)
             }
-            1 -> drum(h * 0.38f, h * 0.68f, w * 0.40f)               // snare: shallow drum
-            3, 4, 5 -> drum(h * 0.22f, h * 0.76f, w * 0.30f)         // toms: deeper drum
-            2 -> { cymbal(h * 0.30f, w * 0.38f, true); cymbal(h * 0.42f, w * 0.38f, false) }   // hi-hat: two plates
-            6 -> cymbal(h * 0.32f, w * 0.34f, true)                  // crash
-            else -> { cymbal(h * 0.32f, w * 0.44f, true); p.style = Paint.Style.FILL; c.drawCircle(w * 0.5f, h * 0.30f, w * 0.05f, p) }  // ride
+            fill.color = col; fill.alpha = if (on) 255 else 85
+            c.drawCircle(x, y, r, fill)
+            val age = (now - hitAt[l]) / 1e6f
+            if (age < 220f) { fill.color = Color.WHITE; fill.alpha = (210 * (1f - age / 220f)).toInt(); c.drawCircle(x, y, r, fill); again = true }
+            line.color = if (on) Color.WHITE else col; line.alpha = if (on) 255 else 190
+            line.strokeWidth = s * (if (on) 0.016f else 0.009f)
+            c.drawCircle(x, y, r, line)
+            text.color = if (on) Ui.INK else Color.WHITE
+            c.drawText(tag[l], x, y + text.textSize / 3f, text)
         }
+        if (again) postInvalidateOnAnimation()
     }
 }

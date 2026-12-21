@@ -236,6 +236,8 @@ class PlayScreen(
     private val difficulty: Difficulty, private val notes: List<Note>, private val watch: Boolean = false
 ) : Screen {
     private var scoreCard: View? = null
+    private val kitMap = KitMiniMap(act)
+    private var kmLo = 0
     override val root = FrameLayout(act)
     private val video = BackgroundVideo(act)
     private val dim = View(act)
@@ -331,23 +333,10 @@ class PlayScreen(
         root.addView(cb, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
             .apply { setMargins(0, act.dp(8) + act.safe(), 0, 0) })
 
-        // colour legend, left under the score card
-        val leg = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(act.dp(14), act.dp(10), act.dp(16), act.dp(10))
-            background = act.glassBg(14)
-        }
-        val order = intArrayOf(Lane.KICK) + Lane.COLUMN_LANE
-        for (l in order) {
-            val rgb = Lane.RGB[l]
-            val col = Color.rgb((rgb[0] * 255).toInt(), (rgb[1] * 255).toInt(), (rgb[2] * 255).toInt())
-            val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(KitIcon(act, l, col), lp(act.dp(24), act.dp(24)))
-            row.addView(act.label(Lane.NAMES[l], 12f, Ui.TEXT).apply { setPadding(act.dp(8), 0, 0, 0) })
-            leg.addView(row, lp(WRAP, WRAP).apply { topMargin = act.dp(3) })
-        }
-        root.addView(leg, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
-            .apply { setMargins(act.dp(24) + act.safe(), act.dp(110) + act.safe(), 0, 0) })
+        // kit map, bottom left: pads in lane colours, lit when their note arrives
+        val side = min(act.dp(230), (act.resources.displayMetrics.heightPixels * 0.42f).toInt())
+        root.addView(kitMap, FrameLayout.LayoutParams(side, side, Gravity.BOTTOM or Gravity.START)
+            .apply { setMargins(act.dp(20) + act.safe(), 0, 0, act.dp(28) + act.safe()) })
 
         // judgement, right
         val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
@@ -395,6 +384,7 @@ class PlayScreen(
         s.offsetMs = act.offsetFor(options.speed())
         val resume = started
         if (!resume) { s.scoring = Scoring(notes, difficulty.leniency); lastCombo = 0; shownNs = 0L; combo.text = ""; comboSub.text = "" }
+        kmLo = 0
         val from = if (resume) max(0.0, s.pausedClock - 1.0) else 0.0
         s.engine.start(from, if (resume) 0.0 else 60.0 / song.chart.bpm)
         s.speed = s.engine.effSpeed
@@ -404,6 +394,7 @@ class PlayScreen(
                 val t = s.engine.songTimeAt(nanos) - s.offsetMs / 1000.0 * s.speed
                 val q = s.scoring.onHit(lane, t, s.speed.toDouble())
                 s.flash(lane, nanos, if (q > 0) q else 1)
+                kitMap.post { kitMap.hit(lane) }
             }
         }
         handler.removeCallbacksAndMessages(null)
@@ -417,6 +408,13 @@ class PlayScreen(
             val s = session ?: return
             if (!s.running) return
             val t = s.engine.songTimeAt(System.nanoTime()) - s.offsetMs / 1000.0 * s.speed
+            run {
+                var mask = 0
+                while (kmLo < notes.size && notes[kmLo].t < t - 0.10) kmLo++
+                var k = kmLo
+                while (k < notes.size && notes[k].t <= t + 0.18) { mask = mask or (1 shl notes[k].lane); k++ }
+                kitMap.setLit(mask)
+            }
             val sc = s.scoring
             if (!watch) sc.update(t, s.speed.toDouble())     // playing without a kit: nothing is scored or missed
             val p = sc.percentSoFar()
