@@ -19,6 +19,7 @@ import kotlin.math.min
 
 class LibraryScreen(private val act: MainActivity) : Screen {
     override val root = LinearLayout(act)
+    private var syncKitRef: (() -> Unit)? = null
 
     private val palettes = arrayOf(
         Pair(Ui.PINK, Color.parseColor("#FF9A3D")), Pair(Ui.CYAN, Ui.PURPLE),
@@ -35,7 +36,7 @@ class LibraryScreen(private val act: MainActivity) : Screen {
         val kit = act.chip("", Ui.PINK).also { it.showKit(act.midi.connected, act.midi.status) }
         head.addView(kit)
         root.addView(head)
-        act.midi.onStatus = { s -> act.runOnUiThread { kit.showKit(act.midi.connected, s) } }
+        act.midi.onStatus = { s -> act.runOnUiThread { kit.showKit(act.midi.connected, s); syncKitRef?.invoke() } }
 
         val songs = Library.list(act)
         if (songs.isEmpty()) {
@@ -107,10 +108,21 @@ class LibraryScreen(private val act: MainActivity) : Screen {
         }
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(14), 0, 0) }
         row.addView(act.button("Import songs", songs.isEmpty()) { act.pickFiles() })
-        row.addView(act.button(if (act.kitDone) "Kit setup" else "Set up my kit (do this first)", !act.kitDone) { act.showKitSetup() },
+        // Kit setup and timing only make sense with a kit plugged in, so they only appear then.
+        val kitBtns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        kitBtns.addView(act.button(if (act.kitDone) "Kit setup" else "Set up my kit (do this first)", !act.kitDone) { act.showKitSetup() },
             lp(WRAP, WRAP).apply { leftMargin = act.dp(12) })
-        row.addView(act.button(if (act.calibrated) "Timing" else "Timing (do this second)", act.kitDone && !act.calibrated) { act.showCalibration() },
+        kitBtns.addView(act.button(if (act.calibrated) "Timing" else "Timing (do this second)", act.kitDone && !act.calibrated) { act.showCalibration() },
             lp(WRAP, WRAP).apply { leftMargin = act.dp(12) })
+        row.addView(kitBtns)
+        val plug = act.label("Plug in your drum kit to set it up", 14f, Ui.DIM).apply { setPadding(act.dp(16), 0, 0, 0) }
+        row.addView(plug, lp(WRAP, WRAP).apply { gravity = Gravity.CENTER_VERTICAL })
+        fun syncKit() {
+            val on = act.midi.connected
+            kitBtns.visibility = if (on) View.VISIBLE else View.GONE
+            plug.visibility = if (on) View.GONE else View.VISIBLE
+        }
+        syncKit(); syncKitRef = ::syncKit
         root.addView(row)
     }
 
