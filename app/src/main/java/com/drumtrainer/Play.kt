@@ -331,6 +331,31 @@ class PlayScreen(
         root.addView(cb, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
             .apply { setMargins(0, act.dp(8) + act.safe(), 0, 0) })
 
+        // colour legend, left under the score card
+        val leg = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(act.dp(14), act.dp(10), act.dp(16), act.dp(10))
+            background = act.glassBg(14)
+        }
+        val order = intArrayOf(Lane.KICK) + Lane.COLUMN_LANE
+        for (l in order) {
+            val rgb = Lane.RGB[l]
+            val col = Color.rgb((rgb[0] * 255).toInt(), (rgb[1] * 255).toInt(), (rgb[2] * 255).toInt())
+            val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val dot = View(act).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = if (l == Lane.KICK) android.graphics.drawable.GradientDrawable.RECTANGLE else android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(col)
+                    if (l == Lane.KICK) cornerRadius = act.dp(2).toFloat()
+                }
+            }
+            row.addView(dot, lp(if (l == Lane.KICK) act.dp(22) else act.dp(14), if (l == Lane.KICK) act.dp(8) else act.dp(14)))
+            row.addView(act.label(Lane.NAMES[l], 12f, Ui.TEXT).apply { setPadding(act.dp(10), 0, 0, 0) })
+            leg.addView(row, lp(WRAP, WRAP).apply { topMargin = act.dp(3) })
+        }
+        root.addView(leg, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
+            .apply { setMargins(act.dp(24) + act.safe(), act.dp(110) + act.safe(), 0, 0) })
+
         // judgement, right
         val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         right.addView(judge)
@@ -400,7 +425,7 @@ class PlayScreen(
             if (!s.running) return
             val t = s.engine.songTimeAt(System.nanoTime()) - s.offsetMs / 1000.0 * s.speed
             val sc = s.scoring
-            sc.update(t, s.speed.toDouble())
+            if (!watch) sc.update(t, s.speed.toDouble())     // playing without a kit: nothing is scored or missed
             val p = sc.percentSoFar()
             val g = sc.grade(p)
             pct.text = "${p.toInt()}%"; grade.text = g; grade.setTextColor(Ui.gradeColor(g))
@@ -408,7 +433,7 @@ class PlayScreen(
             bar.value = (t / song.chart.duration).coerceIn(0.0, 1.0).toFloat()
 
             val ns = sc.lastNs
-            if ((System.nanoTime() - ns) < 450_000_000L) {
+            if (!watch && (System.nanoTime() - ns) < 450_000_000L) {
                 when (sc.lastQ) {
                     3 -> { judge.text = "PERFECT!"; judge.setTextColor(Ui.YELLOW) }
                     2 -> { judge.text = "GREAT"; judge.setTextColor(Ui.LIME) }
@@ -418,7 +443,7 @@ class PlayScreen(
                 if (ns != shownNs) { shownNs = ns; judge.pop(if (sc.lastQ == 3) 1.6f else 1.35f) }
             } else judge.text = ""
 
-            val c = sc.combo
+            val c = if (watch) 0 else sc.combo
             if (c != lastCombo) {
                 if (c >= 3) {
                     combo.text = "$c"; comboSub.text = "IN A ROW"

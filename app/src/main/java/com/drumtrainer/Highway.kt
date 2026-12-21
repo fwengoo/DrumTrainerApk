@@ -21,7 +21,7 @@ class Highway : GLSurfaceView.Renderer {
         const val LOOK = 3.6          // seconds of song visible ahead
         const val SCROLL = 3.0f       // world units per song-second
         const val ZFAR = (LOOK * SCROLL).toFloat()
-        const val MAXV = 24000
+        const val MAXV = 90000
         const val PLAIN = 0f; const val PAD = 1f; const val DISC = 2f; const val BAR = 3f
 
         const val VS = """#version 300 es
@@ -96,10 +96,12 @@ void main(){
 
     private fun fade(z: Float): Float = if (z >= -3.5f) 1f else ((ZFAR + z) / (ZFAR - 3.5f)).coerceIn(0f, 1f)
 
+    private var yOff = 0f
+
     private fun vtx(x: Float, z: Float, c: FloatArray, a: Float, u: Float, v: Float, shape: Float) {
         if (n >= MAXV) return
         val o = n * 10
-        verts[o] = x; verts[o + 1] = 0f; verts[o + 2] = z
+        verts[o] = x; verts[o + 1] = yOff; verts[o + 2] = z
         verts[o + 3] = c[0]; verts[o + 4] = c[1]; verts[o + 5] = c[2]; verts[o + 6] = a
         verts[o + 7] = u; verts[o + 8] = v; verts[o + 9] = shape
         n++
@@ -120,8 +122,24 @@ void main(){
     private val pink = floatArrayOf(0.784f, 0.898f, 0.165f)
     private val grey = floatArrayOf(0.5f, 0.52f, 0.6f)
 
-    /** One drum gem; [scale] > 1 is used for hit flashes. */
-    private fun gem(lane: Int, z: Float, c: FloatArray, alpha: Float, scale: Float = 1f) {
+    private val shade = FloatArray(3)
+
+    /** One drum gem; [scale] > 1 is used for hit flashes. [solid] stacks layers so the gem looks like a thick puck. */
+    private fun gem(lane: Int, z: Float, c: FloatArray, alpha: Float, scale: Float = 1f, solid: Boolean = false) {
+        if (!solid) { flat(lane, z, c, alpha, scale); return }
+        val layers = 6
+        val height = if (lane == Lane.KICK) 0.07f else 0.17f
+        for (k in 0 until layers) {
+            val f = k / (layers - 1).toFloat()
+            val m = 0.30f + 0.70f * f * f              // sides dark, top bright
+            shade[0] = c[0] * m; shade[1] = c[1] * m; shade[2] = c[2] * m
+            yOff = height * f
+            flat(lane, z, shade, alpha, scale)
+        }
+        yOff = 0f
+    }
+
+    private fun flat(lane: Int, z: Float, c: FloatArray, alpha: Float, scale: Float) {
         if (lane == Lane.KICK) {
             val w = HW * 0.97f * scale; val d = 0.055f * scale
             quad(-w, w, z + d, z - d, c, alpha, BAR)
@@ -200,7 +218,7 @@ void main(){
                     if (st[i].toInt() == 2) gem(nl[i], z, grey, 0.3f)
                     else {
                         gem(nl[i], z, Lane.RGB[nl[i]], 0.30f, if (kick) 1.12f else 1.45f)   // soft glow halo
-                        gem(nl[i], z, Lane.RGB[nl[i]], 1f)
+                        gem(nl[i], z, Lane.RGB[nl[i]], 1f, 1f, true)
                     }
                 }
                 i--
