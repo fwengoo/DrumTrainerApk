@@ -95,3 +95,36 @@ class Strip(ctx: Context) : View(ctx) {
         p.color = Ui.ACC; c.drawRect(0f, y - t / 2, w * value, y + t / 2, p)
     }
 }
+
+
+/** Small line icon of the kit piece for a lane (legend). */
+class KitIcon(ctx: Context, private val lane: Int, private val col: Int) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        p.style = Paint.Style.STROKE; p.color = col; p.strokeWidth = w * 0.09f; p.strokeCap = Paint.Cap.ROUND
+        fun drum(top: Float, bottom: Float, wide: Float) {
+            val cx = w / 2; val ry = h * 0.09f
+            r.set(cx - wide, top - ry, cx + wide, top + ry); c.drawOval(r, p)
+            c.drawLine(cx - wide, top, cx - wide, bottom, p); c.drawLine(cx + wide, top, cx + wide, bottom, p)
+            c.drawArc(RectF(cx - wide, bottom - ry, cx + wide, bottom + ry), 0f, 180f, false, p)
+        }
+        fun cymbal(y: Float, wide: Float, stand: Boolean) {
+            val cx = w / 2
+            c.drawLine(cx - wide, y + h * 0.05f, cx + wide, y - h * 0.05f, p)
+            if (stand) c.drawLine(cx, y, cx, h * 0.92f, p)
+        }
+        when (lane) {
+            Lane.KICK -> {
+                c.drawCircle(w * 0.5f, h * 0.5f, w * 0.38f, p)
+                p.style = Paint.Style.FILL; c.drawCircle(w * 0.5f, h * 0.5f, w * 0.1f, p)
+            }
+            1 -> drum(h * 0.38f, h * 0.68f, w * 0.40f)               // snare: shallow drum
+            3, 4, 5 -> drum(h * 0.22f, h * 0.76f, w * 0.30f)         // toms: deeper drum
+            2 -> { cymbal(h * 0.30f, w * 0.38f, true); cymbal(h * 0.42f, w * 0.38f, false) }   // hi-hat: two plates
+            6 -> cymbal(h * 0.32f, w * 0.34f, true)                  // crash
+            else -> { cymbal(h * 0.32f, w * 0.44f, true); p.style = Paint.Style.FILL; c.drawCircle(w * 0.5f, h * 0.30f, w * 0.05f, p) }  // ride
+        }
+    }
+}

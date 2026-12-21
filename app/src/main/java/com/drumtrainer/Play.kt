@@ -342,15 +342,8 @@ class PlayScreen(
             val rgb = Lane.RGB[l]
             val col = Color.rgb((rgb[0] * 255).toInt(), (rgb[1] * 255).toInt(), (rgb[2] * 255).toInt())
             val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val dot = View(act).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = if (l == Lane.KICK) android.graphics.drawable.GradientDrawable.RECTANGLE else android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(col)
-                    if (l == Lane.KICK) cornerRadius = act.dp(2).toFloat()
-                }
-            }
-            row.addView(dot, lp(if (l == Lane.KICK) act.dp(22) else act.dp(14), if (l == Lane.KICK) act.dp(8) else act.dp(14)))
-            row.addView(act.label(Lane.NAMES[l], 12f, Ui.TEXT).apply { setPadding(act.dp(10), 0, 0, 0) })
+            row.addView(KitIcon(act, l, col), lp(act.dp(24), act.dp(24)))
+            row.addView(act.label(Lane.NAMES[l], 12f, Ui.TEXT).apply { setPadding(act.dp(8), 0, 0, 0) })
             leg.addView(row, lp(WRAP, WRAP).apply { topMargin = act.dp(3) })
         }
         root.addView(leg, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)

@@ -127,8 +127,8 @@ void main(){
     /** One drum gem; [scale] > 1 is used for hit flashes. [solid] stacks layers so the gem looks like a thick puck. */
     private fun gem(lane: Int, z: Float, c: FloatArray, alpha: Float, scale: Float = 1f, solid: Boolean = false) {
         if (!solid) { flat(lane, z, c, alpha, scale); return }
-        val layers = 6
-        val height = if (lane == Lane.KICK) 0.07f else 0.17f
+        val layers = 4
+        val height = if (lane == Lane.KICK) 0.03f else 0.07f
         for (k in 0 until layers) {
             val f = k / (layers - 1).toFloat()
             val m = 0.30f + 0.70f * f * f              // sides dark, top bright
