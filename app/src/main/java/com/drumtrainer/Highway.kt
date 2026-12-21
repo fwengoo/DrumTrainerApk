@@ -6,7 +6,7 @@ import android.opengl.Matrix
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengl.GL10
+import javax.microedition.khronos.opengles.GL10
 
 /** The 3D scrolling note highway. The song clock comes from [Session.visualTime] at the moment each frame is drawn. */
 class Highway : GLSurfaceView.Renderer {
