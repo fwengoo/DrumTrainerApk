@@ -1,7 +1,9 @@
 package com.drumtrainer
 
 import android.animation.ValueAnimator
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -42,6 +44,7 @@ class OptionsPanel(
     private val onChooseVideo: () -> Unit, private val onVideoRemoved: () -> Unit
 ) : LinearLayout(act) {
     private val speedBtns = ArrayList<Button>()
+    private val brightBtns = ArrayList<Button>()
     private val speeds = intArrayOf(50, 60, 70, 80, 90, 100)
     private val videoStatus = act.label("", 15f, Ui.DIM)
     private val offsetText = act.label("", 16f, Ui.TEXT, true)
@@ -75,6 +78,13 @@ class OptionsPanel(
         vr.addView(act.button("Choose") { onChooseVideo() })
         vr.addView(act.button("Remove") { act.setVideo(song, null); refreshVideo(); onVideoRemoved() }, lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
         addView(vr, lp(MATCH, WRAP).apply { topMargin = act.dp(10) })
+        val vb = LinearLayout(act).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        vb.addView(act.label("Video brightness  ", 17f))
+        listOf("Dim", "Normal", "Bright").forEachIndexed { i, t ->
+            val b = act.button(t) { act.prefs.edit().putInt("vbright", i).apply(); refresh() }
+            brightBtns.add(b); vb.addView(b, lp(WRAP, WRAP).apply { leftMargin = act.dp(4) })
+        }
+        addView(vb, lp(MATCH, WRAP).apply { topMargin = act.dp(10) })
         refresh()
     }
 
@@ -83,92 +93,129 @@ class OptionsPanel(
     fun refreshVideo() { videoStatus.text = if (act.videoFor(song) == null) "None" else "On (muted, loops)" }
     fun refresh() {
         for (i in speedBtns.indices) speedBtns[i].setSelectedLook(abs(speed() - speeds[i] / 100f) < 0.001f, act)
+        for (i in brightBtns.indices) brightBtns[i].setSelectedLook(act.prefs.getInt("vbright", 1) == i, act)
         offsetText.text = "${act.offsetFor(speed()).toInt()} ms"
         refreshVideo()
     }
 }
 
-/** Beat Saber style: pick a difficulty and you are straight into the song. */
+/** Pick a difficulty and press START: the whole flow is one screen. */
 class SongScreen(private val act: MainActivity, private val song: SongInfo) : Screen {
     override val root = FrameLayout(act)
     private val sets = Difficulty.values().associateWith { Simplifier.apply(song.chart, it) }
     private lateinit var options: OptionsPanel
     private lateinit var picker: PickerHost
     private lateinit var optionsHost: ScrollView
+    private var sel: Difficulty = Difficulty.valueOf(act.prefs.getString("diff_${song.dir.name}", "EASY") ?: "EASY")
+    private val rows = HashMap<Difficulty, LinearLayout>()
+    private lateinit var startBtn: Button
 
-    private fun tile(d: Difficulty): Button {
-        val look = when (d) { Difficulty.KIDS -> Looks.KIDS; Difficulty.EASY -> Looks.EASY; Difficulty.MEDIUM -> Looks.PRIMARY; Difficulty.HARD -> Looks.HARD }
-        val stars = when (d) { Difficulty.KIDS -> "\u2605\u2606\u2606\u2606"; Difficulty.EASY -> "\u2605\u2605\u2606\u2606"; Difficulty.MEDIUM -> "\u2605\u2605\u2605\u2606"; Difficulty.HARD -> "\u2605\u2605\u2605\u2605" }
-        val best = act.bestFor(song, d)
-        val head = "${d.label}   $stars"
-        val sub = "${sets[d]!!.size} notes  -  ${d.blurb}" + (if (best >= 0f) "  -  Best ${best.toInt()}% ${gradeFor(best.toDouble())}" else "")
-        val sp = SpannableString("$head\n$sub")
-        sp.setSpan(RelativeSizeSpan(1.6f), 0, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        return Button(act).apply {
-            text = sp
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * act.uiScale())
-            typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(act.dp(22), act.dp(4), act.dp(22), act.dp(10))
-            minHeight = act.dp(66); minimumHeight = act.dp(66)
-            applyLook(look)
-            isFocusable = true
-            setOnFocusChangeListener { v, f -> (v.tag as? Look)?.let { v.background = act.chunkyBg(it, f, 22) } }
-            background = act.chunkyBg(look, false, 22)
-            bounce()
-            setOnClickListener { start(d) }
-        }
+    private fun colorOf(d: Difficulty) = when (d) { Difficulty.KIDS -> Ui.CYAN; Difficulty.EASY -> Ui.ACC; Difficulty.MEDIUM -> Ui.ORANGE; Difficulty.HARD -> Ui.RED }
+
+    private fun styleRow(d: Difficulty, focused: Boolean = false) {
+        val r = rows[d] ?: return
+        val on = d == sel
+        r.background = act.cutBg(if (on) Color.argb(255, 42, 47, 34) else Ui.PANEL,
+            if (focused) Color.WHITE else if (on) Ui.ACC else Ui.LINE, if (on || focused) 2f else 1f, 10)
     }
+
+    private fun difficultyRow(d: Difficulty): LinearLayout {
+        val maxN = max(1, sets[Difficulty.HARD]!!.size)
+        val n = sets[d]!!.size
+        val r = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(act.dp(18), 0, act.dp(18), 0)
+            isFocusable = true; isClickable = true
+        }
+        val best = act.bestFor(song, d)
+        val name = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        name.addView(act.label(d.label, 22f, Ui.TEXT, true))
+        name.addView(act.label(d.blurb, 11f, Ui.DIM))
+        r.addView(name, lp(act.dp(190), WRAP))
+        val bar = object : View(act) {
+            val p = Paint()
+            override fun onDraw(c: Canvas) {
+                val y = height / 2f; val t = act.dp(3).toFloat()
+                p.color = Color.argb(70, 0, 0, 0); c.drawRect(0f, y - t, width.toFloat(), y + t, p)
+                p.color = colorOf(d); c.drawRect(0f, y - t, width * (n.toFloat() / maxN).coerceIn(0.08f, 1f), y + t, p)
+            }
+        }
+        r.addView(bar, lp(0, act.dp(24), 1f).apply { leftMargin = act.dp(8); rightMargin = act.dp(12) })
+        val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        right.addView(act.label("$n NOTES", 11f, Ui.DIM))
+        if (best >= 0f) right.addView(act.label("BEST ${best.toInt()}% ${gradeFor(best.toDouble())}", 11f, Ui.ACC))
+        r.addView(right)
+        r.setOnClickListener { select(d) }
+        r.setOnFocusChangeListener { _, f -> styleRow(d, f); if (f) { sel = d; refreshSel() } }
+        rows[d] = r
+        styleRow(d)
+        return r
+    }
+
+    private fun select(d: Difficulty) { sel = d; refreshSel() }
+    private fun refreshSel() { for (k in rows.keys) styleRow(k, rows[k]!!.isFocused) }
 
     init {
         root.background = PartyDrawable()
-        val body = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(act.dp(32) + act.safe(), act.dp(24) + act.safe(), act.dp(32) + act.safe(), act.dp(24) + act.safe())
+        val col = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(act.dp(32) + act.safe(), act.dp(24) + act.safe(), act.dp(32) + act.safe(), act.dp(20) + act.safe())
         }
-        val left = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-        left.addView(act.label(song.chart.title, 38f, Ui.TEXT, true))
-        if (song.chart.artist.isNotEmpty()) left.addView(act.label(song.chart.artist, 18f, Ui.DIM))
-        val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(10), 0, 0) }
-        chips.addView(act.chip("${song.chart.bpm.toInt()} BPM", Ui.CYAN))
-        chips.addView(act.chip("${(song.chart.duration / 60).toInt()}:${"%02d".format((song.chart.duration % 60).toInt())}", Ui.LIME),
-            lp(WRAP, WRAP).apply { leftMargin = act.dp(8) })
-        left.addView(chips)
-        left.addView(act.label("Pick your difficulty", 16f, Ui.DIM), lp(WRAP, WRAP).apply { topMargin = act.dp(18) })
-        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(18), 0, 0) }
-        row.addView(act.button("Back") { act.showLibrary() })
-        row.addView(act.button("Options") { optionsHost.visibility = View.VISIBLE }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
-        left.addView(row)
-        body.addView(left, lp(0, MATCH, 1f))
+        val body = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
 
-        val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-        val last = act.prefs.getString("diff_${song.dir.name}", "MEDIUM")
-        var focusMe: Button? = null
+        // hero card: record art, title, facts
+        val hero = FrameLayout(act).apply { background = act.cutBg(Color.argb(255, 32, 35, 40), Ui.LINE, 1f, 18) }
+        val titles = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(act.dp(22), act.dp(18), act.dp(22), 0) }
+        titles.addView(act.label(if (song.chart.artist.isNotEmpty()) song.chart.artist else "Song", 12f, Ui.DIM))
+        titles.addView(act.label(song.chart.title, 38f, Ui.TEXT, true))
+        hero.addView(titles, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        hero.addView(DiscView(act), FrameLayout.LayoutParams(act.dp(210), act.dp(210), Gravity.CENTER).apply { topMargin = act.dp(40) })
+        val facts = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(22), 0, act.dp(22), act.dp(16)) }
+        facts.addView(act.label("${song.chart.bpm.toInt()} BPM", 12f, Ui.DIM), lp(0, WRAP, 1f))
+        facts.addView(act.label("${(song.chart.duration / 60).toInt()}:${"%02d".format((song.chart.duration % 60).toInt())}", 12f, Ui.DIM), lp(0, WRAP, 1f))
+        facts.addView(act.label("${song.chart.notes.size} NOTES", 12f, Ui.DIM))
+        hero.addView(facts, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        body.addView(hero, lp(0, MATCH, 1f))
+
+        // right column: difficulty rows + START
+        val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        right.addView(act.label("Difficulty", 12f, Ui.DIM))
+        val last = HashMap<Difficulty, LinearLayout>()
         for (d in Difficulty.values()) {
-            val c = tile(d)
-            if (d.name == last) focusMe = c
-            right.addView(c, lp(MATCH, WRAP).apply { topMargin = act.dp(8) })
+            right.addView(difficultyRow(d), lp(MATCH, act.dp(64)).apply { topMargin = act.dp(8) })
         }
-        val rightScroll = ScrollView(act).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(right, FrameLayout.LayoutParams(MATCH, MATCH)) }
-        body.addView(rightScroll, lp(0, MATCH, 1.25f))
-        root.addView(body, FrameLayout.LayoutParams(MATCH, MATCH))
+        right.addView(View(act), lp(MATCH, 0, 1f))
+        startBtn = act.button("Start", true) { start(sel) }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f * act.uiScale())
+            minHeight = act.dp(64); minimumHeight = act.dp(64)
+        }
+        right.addView(startBtn, lp(MATCH, WRAP).apply { topMargin = act.dp(14) })
+        body.addView(right, lp(0, MATCH, 1f).apply { leftMargin = act.dp(24) })
+        col.addView(body, lp(MATCH, 0, 1f))
+
+        val foot = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, act.dp(14), 0, 0) }
+        foot.addView(act.button("Back") { act.showLibrary() })
+        foot.addView(act.button("Options") { optionsHost.visibility = View.VISIBLE }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
+        foot.addView(View(act), lp(0, 0, 1f))
+        foot.addView(act.label("Speed ${(act.prefs.getFloat("speed", 1f) * 100).toInt()}%", 12f, Ui.DIM))
+        col.addView(foot)
+        root.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
 
         picker = PickerHost(act, root, song) { options.refreshVideo(); optionsHost.visibility = View.VISIBLE }
         options = OptionsPanel(act, song, false, { optionsHost.visibility = View.GONE; picker.open() }, {})
         val content = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(act.dp(28), act.dp(22), act.dp(28), act.dp(22))
-            background = act.glassBg(26, Ui.PINK)
+            background = act.glassBg(26)
         }
-        content.addView(act.label("Options", 26f, Ui.YELLOW, true))
+        content.addView(act.label("Options", 26f, Ui.ACC, true))
         content.addView(options, lp(MATCH, WRAP).apply { topMargin = act.dp(12) })
-        content.addView(act.button("Done", true) { optionsHost.visibility = View.GONE; focusMe?.requestFocus() },
+        content.addView(act.button("Done", true) { optionsHost.visibility = View.GONE; startBtn.requestFocus() },
             lp(WRAP, WRAP).apply { topMargin = act.dp(16) })
         optionsHost = ScrollView(act).apply { addView(content); visibility = View.GONE }
         val w = min(act.dp(540), (act.resources.displayMetrics.widthPixels * 0.92f).toInt())
         root.addView(optionsHost, FrameLayout.LayoutParams(w, WRAP, Gravity.CENTER))
-        focusMe?.requestFocus()
+        startBtn.requestFocus()
     }
 
     private fun start(d: Difficulty) {
@@ -217,7 +264,7 @@ class PlayScreen(
     init {
         root.setBackgroundColor(Ui.BG)
         root.addView(video, FrameLayout.LayoutParams(MATCH, MATCH))
-        dim.setBackgroundColor(Color.argb(110, 12, 0, 40)); dim.isClickable = true
+        dim.isClickable = true; applyDim()
         root.addView(dim, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(gl, FrameLayout.LayoutParams(MATCH, MATCH))
         buildHud(); buildPanel(); applyVideo()
@@ -238,6 +285,11 @@ class PlayScreen(
         }.start()
     }
 
+    private fun applyDim() {
+        val a = when (act.prefs.getInt("vbright", 1)) { 0 -> 200; 2 -> 70; else -> 130 }
+        dim.setBackgroundColor(Color.argb(a, 8, 9, 12))
+    }
+
     private fun applyVideo() {
         val id = videoId
         if (id == null) {
@@ -245,7 +297,7 @@ class PlayScreen(
             renderer.backdropAlpha = 1f
         } else {
             video.visibility = View.VISIBLE; dim.visibility = View.VISIBLE
-            renderer.backdropAlpha = 0.55f
+            renderer.backdropAlpha = 0.72f
             video.onError = { code ->
                 val msg = if (code == 101 || code == 150 || code == 153) "The owner doesn't allow that video to play in other apps. Pick a different one."
                 else "The video couldn't be played (error $code)."
@@ -260,7 +312,7 @@ class PlayScreen(
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(act.dp(18), act.dp(8), act.dp(20), act.dp(10))
-            background = act.glassBg(22, Ui.PINK)
+            background = act.glassBg(22)
         }
         val nums = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         nums.addView(pct); nums.addView(pts)
@@ -294,7 +346,7 @@ class PlayScreen(
         val content = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(act.dp(28), act.dp(22), act.dp(28), act.dp(22))
-            background = act.glassBg(26, Ui.CYAN)
+            background = act.glassBg(26)
         }
         content.addView(act.label("Paused", 30f, Ui.YELLOW, true))
         content.addView(act.label("${song.chart.title}  -  ${difficulty.label}", 14f, Ui.DIM))
@@ -314,7 +366,7 @@ class PlayScreen(
     private fun begin() {
         val s = session ?: return
         panelHost.visibility = View.GONE
-        options.refresh()
+        options.refresh(); applyDim()
         s.engine.speed = options.speed()
         s.engine.drumsOn = act.prefs.getBoolean("drums", false) && difficulty == Difficulty.HARD
         s.engine.metronome = act.prefs.getBoolean("metro", false)
@@ -406,7 +458,7 @@ class PlayScreen(
         val box = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(act.dp(40), act.dp(22), act.dp(40), act.dp(22))
-            background = act.glassBg(30, gc)
+            background = act.cutBg(Color.argb(245, 28, 30, 35), gc, 2f, 18)
         }
         val colL = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         val colR = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
@@ -420,7 +472,7 @@ class PlayScreen(
         chips.addView(act.chip("Perfect ${sc.perfect}", Ui.YELLOW))
         chips.addView(act.chip("Great ${sc.great}", Ui.LIME), lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
         chips.addView(act.chip("Good ${sc.good}", Ui.CYAN), lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
-        chips.addView(act.chip("Missed ${sc.miss}", Ui.PINK, Color.WHITE), lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
+        chips.addView(act.chip("Missed ${sc.miss}", Ui.RED), lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
         colR.addView(chips)
         colR.addView(act.label("Longest streak: ${sc.bestCombo}", 15f, Ui.DIM))
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(14), 0, 0) }
@@ -435,11 +487,6 @@ class PlayScreen(
         results = box
         root.addView(box, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         box.pop(0.6f)
-        if (p >= 50) {
-            val cf = ConfettiView(act, p >= 90)
-            confetti = cf
-            root.addView(cf, FrameLayout.LayoutParams(MATCH, MATCH))
-        }
         ValueAnimator.ofFloat(0f, p.toFloat()).apply {
             duration = 1100
             addUpdateListener { pctLabel.text = "${(it.animatedValue as Float).toInt()}%" }

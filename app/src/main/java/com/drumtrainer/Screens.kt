@@ -54,9 +54,7 @@ class LibraryScreen(private val act: MainActivity) : Screen {
             list.dividerHeight = act.dp(12)
             list.isVerticalScrollBarEnabled = false
             list.overScrollMode = View.OVER_SCROLL_NEVER
-            list.selector = GradientDrawable().apply {
-                cornerRadius = act.dp(20).toFloat(); setColor(Color.TRANSPARENT); setStroke(act.dp(4), Color.WHITE)
-            }
+            list.selector = act.cutBg(Color.TRANSPARENT, Ui.ACC, 2f, 14)
             list.setDrawSelectorOnTop(true)
             list.adapter = object : BaseAdapter() {
                 override fun getCount() = songs.size
@@ -67,15 +65,14 @@ class LibraryScreen(private val act: MainActivity) : Screen {
                     val row = LinearLayout(act).apply {
                         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                         setPadding(act.dp(14), act.dp(12), act.dp(20), act.dp(12))
-                        background = act.glassBg(20, Color.argb(130, 255, 255, 255))
+                        background = act.glassBg(20)
                     }
                     val pal = palettes[Math.abs(s.chart.title.hashCode()) % palettes.size]
                     val art = TextView(act).apply {
                         text = "\u266A"; gravity = Gravity.CENTER
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f * act.uiScale())
-                        setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-                        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(pal.first, pal.second))
-                            .apply { cornerRadius = act.dp(16).toFloat() }
+                        setTextColor(Ui.ACC); typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+                        background = act.cutBg(Ui.PANEL2, Ui.LINE, 1f, 10)
                     }
                     row.addView(art, lp(act.dp(76), act.dp(76)))
                     val mid = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(act.dp(16), 0, act.dp(8), 0) }
@@ -93,7 +90,7 @@ class LibraryScreen(private val act: MainActivity) : Screen {
                         badge.addView(act.label(g, 38f, Ui.gradeColor(g), true))
                         badge.addView(act.label("best ${best.toInt()}%", 12f, Ui.DIM))
                     } else {
-                        badge.addView(act.chip("NEW", Ui.PINK, Color.WHITE))
+                        badge.addView(act.chip("NEW", Ui.ACC))
                     }
                     row.addView(badge)
                     return row

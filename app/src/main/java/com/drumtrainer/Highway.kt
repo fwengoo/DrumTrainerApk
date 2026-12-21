@@ -18,7 +18,7 @@ class Highway : GLSurfaceView.Renderer {
     private companion object {
         const val COLW = 0.5f
         const val HW = Lane.COLUMNS * COLW / 2f
-        const val LOOK = 2.2          // seconds of song visible ahead
+        const val LOOK = 3.6          // seconds of song visible ahead
         const val SCROLL = 3.0f       // world units per song-second
         const val ZFAR = (LOOK * SCROLL).toFloat()
         const val MAXV = 24000
@@ -75,7 +75,7 @@ void main(){
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glClearColor(0.027f, 0.03f, 0.06f, 1f)
+        GLES20.glClearColor(0.07f, 0.075f, 0.09f, 1f)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFuncSeparate(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
@@ -89,12 +89,12 @@ void main(){
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
         GLES20.glViewport(0, 0, w, h)
-        Matrix.perspectiveM(proj, 0, 45f, w.toFloat() / h, 0.1f, 60f)
-        Matrix.setLookAtM(view, 0, 0f, 2.0f, 2.7f, 0f, 0f, -2.5f, 0f, 1f, 0f)
+        Matrix.perspectiveM(proj, 0, 50f, w.toFloat() / h, 0.1f, 80f)
+        Matrix.setLookAtM(view, 0, 0f, 2.5f, 3.0f, 0f, 0f, -6.5f, 0f, 1f, 0f)
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
     }
 
-    private fun fade(z: Float): Float = if (z >= -2.2f) 1f else ((ZFAR + z) / (ZFAR - 2.2f)).coerceIn(0f, 1f)
+    private fun fade(z: Float): Float = if (z >= -3.5f) 1f else ((ZFAR + z) / (ZFAR - 3.5f)).coerceIn(0f, 1f)
 
     private fun vtx(x: Float, z: Float, c: FloatArray, a: Float, u: Float, v: Float, shape: Float) {
         if (n >= MAXV) return
@@ -116,8 +116,8 @@ void main(){
     private fun colX(col: Int) = -HW + (col + 0.5f) * COLW
 
     private val white = floatArrayOf(1f, 1f, 1f)
-    private val asphalt = floatArrayOf(0.10f, 0.06f, 0.20f)
-    private val pink = floatArrayOf(1f, 0.24f, 0.60f)
+    private val asphalt = floatArrayOf(0.075f, 0.08f, 0.10f)
+    private val pink = floatArrayOf(0.784f, 0.898f, 0.165f)
     private val grey = floatArrayOf(0.5f, 0.52f, 0.6f)
 
     /** One drum gem; [scale] > 1 is used for hit flashes. */
@@ -140,7 +140,7 @@ void main(){
         val s0 = session
         val now = System.nanoTime()
         val pulse = if (s0 != null) beatPulse(s0.chart.beats, s0.visualTime(now)) else 0f
-        GLES20.glClearColor(0.09f + 0.06f * pulse, 0.03f + 0.015f * pulse, 0.21f + 0.10f * pulse, if (ba < 1f) 0f else 1f)
+        GLES20.glClearColor(0.07f + 0.03f * pulse, 0.075f + 0.04f * pulse, 0.09f + 0.03f * pulse, if (ba < 1f) 0f else 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         val s = s0 ?: return
         val t = s.visualTime(now)
