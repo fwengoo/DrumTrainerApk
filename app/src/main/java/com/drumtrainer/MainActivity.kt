@@ -1,0 +1,88 @@
+package com.drumtrainer
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    lateinit var midi: MidiInput
+    @Volatile var hitListener: ((lane: Int, note: Int, nanos: Long) -> Unit)? = null
+    private var screen: Screen? = null
+    val prefs by lazy { getSharedPreferences("drum", MODE_PRIVATE) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Kit.load(this)
+        Library.installSample(this)
+        midi = MidiInput(this) { note, _, nanos -> hitListener?.invoke(Kit.laneFor(note), note, nanos) }
+        midi.start()
+        showLibrary()
+    }
+
+    fun show(s: Screen) {
+        screen?.destroy(); screen = s
+        setContentView(s.root); immersive()
+    }
+
+    fun showLibrary() = show(LibraryScreen(this))
+    fun showKitSetup() = show(KitSetupScreen(this))
+    fun showCalibration() = show(CalibrationScreen(this))
+    fun showSong(song: SongInfo) = show(SongScreen(this, song))
+    /** Song tapped: first-run setup if needed, otherwise straight to difficulty choice. */
+    fun openSong(song: SongInfo) {
+        when {
+            !kitDone -> show(KitSetupScreen(this) { openSong(song) })
+            !calibrated -> show(CalibrationScreen(this) { openSong(song) })
+            else -> showSong(song)
+        }
+    }
+
+    private fun immersive() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+    }
+
+    val kitDone get() = prefs.getBoolean("kit_done", false)
+    fun videoFor(song: SongInfo): String? = prefs.getString("vid_${song.dir.name}", null)
+    fun setVideo(song: SongInfo, id: String?) { prefs.edit().apply { if (id == null) remove("vid_${song.dir.name}") else putString("vid_${song.dir.name}", id) }.apply() }
+    val calibrated get() = prefs.contains("off_100")
+    fun offsetFor(speed: Float): Float = prefs.getFloat("off_${(speed * 100).toInt()}", prefs.getFloat("off_100", 0f))
+    fun setOffset(speed: Float, ms: Float) { prefs.edit().putFloat("off_${(speed * 100).toInt()}", ms).apply() }
+
+    fun pickFiles() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        @Suppress("DEPRECATION") startActivityForResult(i, 42)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 42 || resultCode != RESULT_OK || data == null) return
+        val uris = ArrayList<android.net.Uri>()
+        data.clipData?.let { for (k in 0 until it.itemCount) uris.add(it.getItemAt(k).uri) }
+        data.data?.let { uris.add(it) }
+        Thread {
+            var ok = 0; var err: String? = null
+            for (u in uris) { val e = Library.importZip(this, u); if (e == null) ok++ else err = e }
+            runOnUiThread {
+                Toast.makeText(this, if (err != null && ok == 0) err else "Imported $ok song(s)", Toast.LENGTH_LONG).show()
+                if (screen is LibraryScreen) showLibrary()
+            }
+        }.start()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { screen?.onBack() ?: super.onBackPressed() }
+    override fun onPause() { super.onPause(); screen?.onPause() }
+    override fun onResume() { super.onResume(); immersive(); screen?.onResume() }
+    override fun onDestroy() { screen?.destroy(); midi.stop(); super.onDestroy() }
+}
