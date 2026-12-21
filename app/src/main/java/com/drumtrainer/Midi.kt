@@ -45,8 +45,12 @@ object Kit {
 
     fun save(ctx: Context) {
         ctx.getSharedPreferences("drum", Context.MODE_PRIVATE).edit()
-            .putString("kitmap", map.entries.joinToString(",") { "${it.key}:${it.value}" })
-            .putBoolean("kit_done", true).apply()
+            .putString("kitmap", map.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+    }
+
+    /** Only called once the wizard has genuinely heard a kit. The new key ignores any flag set by older builds. */
+    fun markDone(ctx: Context) {
+        ctx.getSharedPreferences("drum", Context.MODE_PRIVATE).edit().putBoolean("kit_done_v2", true).apply()
     }
 }
 

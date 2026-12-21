@@ -48,10 +48,10 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
     }
 
-    val kitDone get() = prefs.getBoolean("kit_done", false)
+    val kitDone get() = prefs.getBoolean("kit_done_v2", false)
     fun videoFor(song: SongInfo): String? = prefs.getString("vid_${song.dir.name}", null)
     fun setVideo(song: SongInfo, id: String?) { prefs.edit().apply { if (id == null) remove("vid_${song.dir.name}") else putString("vid_${song.dir.name}", id) }.apply() }
-    val calibrated get() = prefs.contains("off_100")
+    val calibrated get() = prefs.getBoolean("cal_done", false)
     fun offsetFor(speed: Float): Float = prefs.getFloat("off_${(speed * 100).toInt()}", prefs.getFloat("off_100", 0f))
     fun setOffset(speed: Float, ms: Float) { prefs.edit().putFloat("off_${(speed * 100).toInt()}", ms).apply() }
 

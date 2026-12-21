@@ -117,6 +117,8 @@ class KitSetupScreen(private val act: MainActivity, private val onDone: (() -> U
     private val detail = act.label("", 16f, Ui.DIM)
     private val heard = act.label("", 18f, Ui.ORANGE, true)
     private val collected = LinkedHashSet<Int>()
+    private val assigned = HashSet<Int>()
+    private val conn = act.label("", 14f, Ui.RED)
     private var step = 0
     private val total = 8
     private val prompts = arrayOf(
@@ -143,20 +145,39 @@ class KitSetupScreen(private val act: MainActivity, private val onDone: (() -> U
         root.setPadding(act.dp(24) + act.safe(), act.dp(16) + act.safe(), act.dp(24) + act.safe(), act.dp(16) + act.safe())
         root.addView(diagram, lp(0, MATCH, 1.25f))
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(24), 0, 0, 0) }
+        col.addView(conn)
         col.addView(stepLabel)
         col.addView(title, lp(WRAP, WRAP).apply { topMargin = act.dp(6) })
         col.addView(detail, lp(WRAP, WRAP).apply { topMargin = act.dp(8) })
         col.addView(heard, lp(WRAP, WRAP).apply { topMargin = act.dp(18) })
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(24), 0, 0) }
         row.addView(act.button("Back") { goTo(max(0, step - 1)) })
-        skipBtn = act.button("Skip") { if (step >= total) leave() else { handler.removeCallbacks(commit); goTo(step + 1) } }
+        skipBtn = act.button("Skip") {
+            if (step >= total) leave()
+            else if (!act.midi.connected) refreshConn()
+            else { handler.removeCallbacks(commit); goTo(step + 1) }
+        }
         row.addView(skipBtn, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
-        row.addView(act.button("Reset to defaults") { Kit.reset(); goTo(0) }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
+        row.addView(act.button("Reset to defaults") { Kit.reset(); assigned.clear(); goTo(0) }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
         col.addView(row)
         root.addView(col, lp(0, MATCH, 1f))
         diagram.onPick = { lane -> goTo(lane) }
         act.hitListener = { _, note, _ -> act.runOnUiThread { onHit(note) } }
+        act.midi.onStatus = { _ -> act.runOnUiThread { refreshConn() } }
         goTo(0)
+        refreshConn()
+    }
+
+    /** Shows whether a kit is plugged in, and says so plainly instead of letting the steps run with nothing to hear. */
+    private fun refreshConn() {
+        val ok = act.midi.connected
+        conn.text = if (ok) act.midi.status else "No kit connected. Plug the Nitro Pro into the tablet with a USB cable."
+        conn.setTextColor(if (ok) Ui.GREEN else Ui.RED)
+        if (!ok && step < total) heard.text = "Waiting for your kit..."
+        else if (ok && step < total && collected.isEmpty()) {
+            val cur = Kit.notesFor(step)
+            heard.text = if (cur.isEmpty()) "Not set yet" else "Currently set: " + cur.joinToString(", ")
+        }
     }
 
     private fun goTo(i: Int) {
@@ -175,6 +196,7 @@ class KitSetupScreen(private val act: MainActivity, private val onDone: (() -> U
     }
 
     private fun onHit(note: Int) {
+        if (!act.midi.connected) return
         if (step >= total) { val l = Kit.laneFor(note); if (l >= 0) diagram.flash(l); return }
         collected.add(note)
         heard.text = "Heard: " + collected.joinToString(", ")
@@ -184,13 +206,14 @@ class KitSetupScreen(private val act: MainActivity, private val onDone: (() -> U
     }
 
     private fun advance() {
-        if (collected.isNotEmpty()) Kit.assign(step, collected)
+        if (collected.isNotEmpty()) { Kit.assign(step, collected); assigned.add(step) }
         goTo(step + 1)
     }
 
     private fun summary() {
         diagram.active = -1
         Kit.save(act)
+        refreshConn()
         stepLabel.text = ""
         title.text = "Your kit is set"
         detail.text = (0 until 8).joinToString("\n") {
@@ -200,7 +223,14 @@ class KitSetupScreen(private val act: MainActivity, private val onDone: (() -> U
         skipBtn.text = "Done"
     }
 
-    private fun leave() { val d = onDone; if (d != null) d() else act.showLibrary() }
+    private fun leave() {
+        val missing = intArrayOf(0, 1).firstOrNull { it !in assigned }
+        when {
+            !act.midi.connected -> { refreshConn(); heard.text = "Plug in your kit to finish" }
+            missing != null -> { goTo(missing); heard.text = "Hit the ${Lane.NAMES[missing].lowercase()} so the game can hear it" }
+            else -> { Kit.markDone(act); val d = onDone; if (d != null) d() else act.showLibrary() }
+        }
+    }
     override fun onBack() { handler.removeCallbacks(commit); Kit.save(act); act.showLibrary() }
-    override fun destroy() { handler.removeCallbacksAndMessages(null); act.hitListener = null }
+    override fun destroy() { handler.removeCallbacksAndMessages(null); act.hitListener = null; act.midi.onStatus = null }
 }

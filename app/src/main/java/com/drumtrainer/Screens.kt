@@ -121,6 +121,10 @@ class CalibrationScreen(private val act: MainActivity, private val onDone: (() -
     private fun showOffset() { offsetLabel.text = if (act.calibrated) "Your timing offset: ${offset.toInt()} ms" else "Timing not set yet" }
 
     private fun startCal() {
+        if (!act.midi.connected) {
+            info.text = "No kit connected. Plug the Nitro Pro into the tablet, then press Start."
+            return
+        }
         synchronized(hits) { hits.clear() }
         val n = AudioEngine.SR * 30
         val e = AudioEngine(ShortArray(n * 2), ShortArray(n * 2), n, clicks, BooleanArray(clicks.size) { it % 4 == 0 })
@@ -144,9 +148,11 @@ class CalibrationScreen(private val act: MainActivity, private val onDone: (() -
         val d = synchronized(hits) {
             hits.mapNotNull { h -> clicks.minByOrNull { abs(it - h) }?.let { c -> (h - c) * 1000.0 } }.filter { abs(it) < 300 }
         }.sorted()
+        if (d.isEmpty()) { info.text = "No hits were heard from the kit. Check the cable, then try again."; return }
         if (d.size < 8) { info.text = "Only ${d.size} hits were heard. Try again and hit on every click."; return }
         offset = d[d.size / 2].toFloat()
         act.setOffset(1f, offset)
+        act.prefs.edit().putBoolean("cal_done", true).apply()
         info.text = if (onDone != null) "Done. Opening your song..." else "Done. The game now compensates for your phone's audio delay and your pad response."
         showOffset()
         onDone?.let { cb -> handler.postDelayed({ cb() }, 1200) }
