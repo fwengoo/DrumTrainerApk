@@ -49,7 +49,7 @@ class MainActivity : Activity() {
     }
 
     fun bestFor(song: SongInfo, d: Difficulty): Float = prefs.getFloat("best_${song.dir.name}_${d.name}", -1f)
-    fun bestOverall(song: SongInfo): Float = Difficulty.values().maxOf { bestFor(song, it) }
+    fun bestOverall(song: SongInfo): Float = Difficulty.values().reversed().map { bestFor(song, it) }.firstOrNull { it >= 0f } ?: -1f
     /** Stores the score if it beats the old one. Returns true only when it beat a previous best (not on a first play). */
     fun saveBest(song: SongInfo, d: Difficulty, pct: Float): Boolean {
         val key = "best_${song.dir.name}_${d.name}"

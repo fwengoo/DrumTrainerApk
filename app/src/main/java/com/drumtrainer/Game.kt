@@ -63,7 +63,8 @@ class SongInfo(val dir: File, val chart: Chart)
 /** Imported songs use .ogg; the bundled sample song uses .wav. */
 fun audioFile(dir: File, name: String): File = File(dir, "$name.ogg").takeIf { it.exists() } ?: File(dir, "$name.wav")
 
-enum class Difficulty(val label: String, val blurb: String) {
+enum class Difficulty(val label: String, val blurb: String, val leniency: Double = 1.0) {
+    KIDS("Kids", "Just kick and snare, nice and slow", 1.8),
     EASY("Easy", "Kick, snare and hi-hat on the beat"),
     MEDIUM("Medium", "The groove, without the fast stuff"),
     HARD("Hard", "Every note in the song")
@@ -86,6 +87,7 @@ object Simplifier {
     fun apply(chart: Chart, d: Difficulty): List<Note> {
         val b = chart.beats
         if (d == Difficulty.HARD || b.size < 4) return chart.notes
+        if (d == Difficulty.KIDS) return kids(chart)
         val picked = ArrayList<Note>()
         // Swung / shuffled songs put their "and" at 2/3 of a beat instead of 1/2: only then accept that position.
         var swung = 0; var straight16 = 0
@@ -121,6 +123,41 @@ object Simplifier {
         }
         val out = if (d == Difficulty.MEDIUM) thin(picked, 3) { if (it == 2) 0.10 else 0.14 } else thin(picked, 2) { 0.28 }
         return if (d == Difficulty.EASY && out.size < 8) apply(chart, Difficulty.MEDIUM) else out
+    }
+
+    /** Kids: only kick and snare, on the beat, never closer than 0.45 s (fast songs go half-time). */
+    private fun kids(chart: Chart): List<Note> {
+        val b = chart.beats
+        val gaps = (1 until b.size).map { b[it] - b[it - 1] }.sorted()
+        val per = gaps[gaps.size / 2]
+        if (per < 0.45) return spaced(fallbackPattern(chart, 2))
+        val picked = chart.notes.filter { n ->
+            if (n.lane != 0 && n.lane != 1) return@filter false
+            val i = lastLE(b, n.t).coerceIn(0, b.size - 2)
+            minOf(n.t - b[i], b[i + 1] - n.t) <= 0.05
+        }
+        val out = spaced(picked)
+        return if (out.size >= 8) out else spaced(fallbackPattern(chart, 1))
+    }
+
+    private fun spaced(notes: List<Note>): List<Note> {
+        val res = ArrayList<Note>()
+        var last = -9.0
+        for (n in notes.sortedWith(compareBy<Note>({ it.t }, { -it.lane }))) {
+            if (res.isNotEmpty() && n.t - last < 0.03) continue   // kick + snare together: keep the snare
+            if (n.t - last < 0.45) continue
+            res.add(n); last = n.t
+        }
+        return res
+    }
+
+    /** Steady kick, snare, kick, snare on the beat for songs with no clean kick/snare to borrow. */
+    private fun fallbackPattern(chart: Chart, step: Int): List<Note> {
+        if (chart.notes.isEmpty()) return emptyList()
+        val first = chart.notes.first().t - 0.05
+        val lastT = chart.notes.last().t
+        val sel = chart.beats.filter { it in first..lastT }
+        return sel.filterIndexed { i, _ -> i % step == 0 }.mapIndexed { k, t -> Note(t, if (k % 2 == 0) 0 else 1) }
     }
 
     /** At most [maxSimul] notes at once (most important lanes win) and a minimum gap between hits on one pad. */
@@ -202,7 +239,7 @@ object Library {
  * maximum is the sum of all weights.  Timing windows are in REAL milliseconds, so slowing
  * a song down does not make it easier to be "perfect".
  */
-class Scoring(private val notes: List<Note>) {
+class Scoring(private val notes: List<Note>, private val lenient: Double = 1.0) {
     private val n = notes.size
     val weights = DoubleArray(n)
     val state = ByteArray(n)               // 0 pending, 1 hit, 2 missed
@@ -246,7 +283,7 @@ class Scoring(private val notes: List<Note>) {
 
     /** @return 0 = nothing matched, else 1 good / 2 great / 3 perfect */
     @Synchronized fun onHit(lane: Int, t: Double, speed: Double): Int {
-        val win = 0.1 * speed
+        val win = 0.1 * speed * lenient
         while (lo < n && state[lo].toInt() != 0) lo++
         var best = -1; var bd = 1e9
         var i = lo
@@ -259,7 +296,7 @@ class Scoring(private val notes: List<Note>) {
         }
         if (best < 0 || bd > win) return 0
         val real = bd / speed
-        val q = if (real <= 0.035) 3 else if (real <= 0.065) 2 else 1
+        val q = if (real <= 0.035 * lenient) 3 else if (real <= 0.065 * lenient) 2 else 1
         state[best] = 1
         earned += weights[best] * (if (q == 3) 1.0 else if (q == 2) 0.8 else 0.5)
         maxJudged += weights[best]
@@ -270,7 +307,7 @@ class Scoring(private val notes: List<Note>) {
     }
 
     @Synchronized fun update(t: Double, speed: Double) {
-        val win = 0.1 * speed
+        val win = 0.1 * speed * lenient
         while (mp < n && notes[mp].t < t - win) {
             if (state[mp].toInt() == 0) {
                 state[mp] = 2; miss++; combo = 0; maxJudged += weights[mp]

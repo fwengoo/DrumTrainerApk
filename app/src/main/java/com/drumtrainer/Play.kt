@@ -97,21 +97,21 @@ class SongScreen(private val act: MainActivity, private val song: SongInfo) : Sc
     private lateinit var optionsHost: ScrollView
 
     private fun tile(d: Difficulty): Button {
-        val look = when (d) { Difficulty.EASY -> Looks.EASY; Difficulty.MEDIUM -> Looks.PRIMARY; Difficulty.HARD -> Looks.HARD }
-        val stars = when (d) { Difficulty.EASY -> "\u2605\u2606\u2606"; Difficulty.MEDIUM -> "\u2605\u2605\u2606"; Difficulty.HARD -> "\u2605\u2605\u2605" }
+        val look = when (d) { Difficulty.KIDS -> Looks.KIDS; Difficulty.EASY -> Looks.EASY; Difficulty.MEDIUM -> Looks.PRIMARY; Difficulty.HARD -> Looks.HARD }
+        val stars = when (d) { Difficulty.KIDS -> "\u2605\u2606\u2606\u2606"; Difficulty.EASY -> "\u2605\u2605\u2606\u2606"; Difficulty.MEDIUM -> "\u2605\u2605\u2605\u2606"; Difficulty.HARD -> "\u2605\u2605\u2605\u2605" }
         val best = act.bestFor(song, d)
         val head = "${d.label}   $stars"
-        val sub = "${sets[d]!!.size} notes  -  ${d.blurb}" + (if (best >= 0f) "\nBest ${best.toInt()}%  ${gradeFor(best.toDouble())}" else "")
+        val sub = "${sets[d]!!.size} notes  -  ${d.blurb}" + (if (best >= 0f) "  -  Best ${best.toInt()}% ${gradeFor(best.toDouble())}" else "")
         val sp = SpannableString("$head\n$sub")
-        sp.setSpan(RelativeSizeSpan(1.7f), 0, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sp.setSpan(RelativeSizeSpan(1.6f), 0, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return Button(act).apply {
             text = sp
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * act.uiScale())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * act.uiScale())
             typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(act.dp(26), act.dp(10), act.dp(26), act.dp(17))
-            minHeight = act.dp(98); minimumHeight = act.dp(98)
+            setPadding(act.dp(22), act.dp(4), act.dp(22), act.dp(10))
+            minHeight = act.dp(66); minimumHeight = act.dp(66)
             applyLook(look)
             isFocusable = true
             setOnFocusChangeListener { v, f -> (v.tag as? Look)?.let { v.background = act.chunkyBg(it, f, 22) } }
@@ -135,22 +135,23 @@ class SongScreen(private val act: MainActivity, private val song: SongInfo) : Sc
         chips.addView(act.chip("${(song.chart.duration / 60).toInt()}:${"%02d".format((song.chart.duration % 60).toInt())}", Ui.LIME),
             lp(WRAP, WRAP).apply { leftMargin = act.dp(8) })
         left.addView(chips)
-        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(26), 0, 0) }
+        left.addView(act.label("Pick your difficulty", 16f, Ui.DIM), lp(WRAP, WRAP).apply { topMargin = act.dp(18) })
+        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(18), 0, 0) }
         row.addView(act.button("Back") { act.showLibrary() })
         row.addView(act.button("Options") { optionsHost.visibility = View.VISIBLE }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
         left.addView(row)
         body.addView(left, lp(0, MATCH, 1f))
 
         val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-        right.addView(act.label("Pick your difficulty", 16f, Ui.DIM))
         val last = act.prefs.getString("diff_${song.dir.name}", "MEDIUM")
         var focusMe: Button? = null
         for (d in Difficulty.values()) {
             val c = tile(d)
             if (d.name == last) focusMe = c
-            right.addView(c, lp(MATCH, WRAP).apply { topMargin = act.dp(12) })
+            right.addView(c, lp(MATCH, WRAP).apply { topMargin = act.dp(8) })
         }
-        body.addView(right, lp(0, MATCH, 1.25f))
+        val rightScroll = ScrollView(act).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(right, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        body.addView(rightScroll, lp(0, MATCH, 1.25f))
         root.addView(body, FrameLayout.LayoutParams(MATCH, MATCH))
 
         picker = PickerHost(act, root, song) { options.refreshVideo(); optionsHost.visibility = View.VISIBLE }
@@ -319,7 +320,7 @@ class PlayScreen(
         s.engine.metronome = act.prefs.getBoolean("metro", false)
         s.offsetMs = act.offsetFor(options.speed())
         val resume = started
-        if (!resume) { s.scoring = Scoring(notes); lastCombo = 0; shownNs = 0L; combo.text = ""; comboSub.text = "" }
+        if (!resume) { s.scoring = Scoring(notes, difficulty.leniency); lastCombo = 0; shownNs = 0L; combo.text = ""; comboSub.text = "" }
         val from = if (resume) max(0.0, s.pausedClock - 1.0) else 0.0
         s.engine.start(from, if (resume) 0.0 else 60.0 / song.chart.bpm)
         s.speed = s.engine.effSpeed
@@ -403,29 +404,33 @@ class PlayScreen(
         val nStars = when { p >= 90 -> 3; p >= 75 -> 2; p >= 50 -> 1; else -> 0 }
 
         val box = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(act.dp(46), act.dp(24), act.dp(46), act.dp(26))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(act.dp(40), act.dp(22), act.dp(40), act.dp(22))
             background = act.glassBg(30, gc)
         }
-        box.addView(act.label("\u2605".repeat(nStars) + "\u2606".repeat(3 - nStars), 40f, Ui.YELLOW, true))
-        box.addView(act.label(g, 104f, gc, true))
+        val colL = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        val colR = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        colL.addView(act.label("\u2605".repeat(nStars) + "\u2606".repeat(3 - nStars), 40f, Ui.YELLOW, true))
+        colL.addView(act.label(g, 104f, gc, true))
         val pctLabel = act.label("0%", 34f, Ui.TEXT, true)
-        box.addView(pctLabel)
-        box.addView(act.label("of the possible score  -  ${difficulty.label}", 15f, Ui.DIM))
-        if (improved) box.addView(act.chip("NEW BEST!", Ui.YELLOW), lp(WRAP, WRAP).apply { topMargin = act.dp(10) })
-        val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(14), 0, act.dp(16)) }
+        colR.addView(pctLabel)
+        colR.addView(act.label("of the possible score  -  ${difficulty.label}", 15f, Ui.DIM))
+        if (improved) colR.addView(act.chip("NEW BEST!", Ui.YELLOW), lp(WRAP, WRAP).apply { topMargin = act.dp(10) })
+        val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(12), 0, act.dp(12)) }
         chips.addView(act.chip("Perfect ${sc.perfect}", Ui.YELLOW))
         chips.addView(act.chip("Great ${sc.great}", Ui.LIME), lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
         chips.addView(act.chip("Good ${sc.good}", Ui.CYAN), lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
         chips.addView(act.chip("Missed ${sc.miss}", Ui.PINK, Color.WHITE), lp(WRAP, WRAP).apply { leftMargin = act.dp(6) })
-        box.addView(chips)
-        box.addView(act.label("Longest streak: ${sc.bestCombo}", 15f, Ui.DIM))
-        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(16), 0, 0) }
+        colR.addView(chips)
+        colR.addView(act.label("Longest streak: ${sc.bestCombo}", 15f, Ui.DIM))
+        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(14), 0, 0) }
         val again = act.button("Play again", true) { clearResults(); started = false; begin() }
         row.addView(again)
         row.addView(act.button("Difficulty") { act.showSong(song) }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
         row.addView(act.button("Songs") { act.showLibrary() }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
-        box.addView(row)
+        colR.addView(row)
+        box.addView(colL, lp(WRAP, WRAP).apply { rightMargin = act.dp(36) })
+        box.addView(colR, lp(WRAP, WRAP))
         clearResults()
         results = box
         root.addView(box, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))

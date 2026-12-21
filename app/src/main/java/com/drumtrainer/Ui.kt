@@ -51,6 +51,7 @@ object Looks {
     val PRIMARY = Look(Color.parseColor("#FFE94D"), Color.parseColor("#FFA11F"), Color.parseColor("#C26A00"), Ui.INK)
     val GLASS = Look(Color.argb(70, 255, 255, 255), Color.argb(34, 255, 255, 255), Color.argb(90, 0, 0, 0), Color.WHITE, true)
     val EASY = Look(Color.parseColor("#9BFF5E"), Color.parseColor("#2FD87A"), Color.parseColor("#13804A"), Ui.INK)
+    val KIDS = Look(Color.parseColor("#6FF3FF"), Color.parseColor("#2D9CFF"), Color.parseColor("#1566B8"), Ui.INK)
     val HARD = Look(Color.parseColor("#FF6F8E"), Color.parseColor("#FF2D6B"), Color.parseColor("#A3123F"), Color.WHITE)
 }
 
