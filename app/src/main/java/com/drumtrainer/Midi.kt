@@ -102,6 +102,8 @@ class MidiInput(ctx: Context, private val onHit: (note: Int, velocity: Int, nano
 
     private fun tryOpen(info: MidiDeviceInfo) {
         if (info.outputPortCount < 1 || device != null) return
+        // only real kits count: USB or Bluetooth, not the tablet's own virtual MIDI ports
+        if (info.type != MidiDeviceInfo.TYPE_USB && info.type != MidiDeviceInfo.TYPE_BLUETOOTH) return
         val name = info.properties.getString(MidiDeviceInfo.PROPERTY_NAME) ?: "MIDI device"
         mm.openDevice(info, { dev ->
             if (dev == null) { set(false, "Couldn't open $name. Unplug and replug it."); return@openDevice }
