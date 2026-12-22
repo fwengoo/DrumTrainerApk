@@ -177,26 +177,29 @@ class SongScreen(private val act: MainActivity, private val song: SongInfo) : Sc
         hero.addView(facts, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         body.addView(hero, lp(0, MATCH, 1f))
 
-        // right column: difficulty rows + START
-        val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        right.addView(act.label("Difficulty", 12f, Ui.DIM))
-        val last = HashMap<Difficulty, LinearLayout>()
+        // right column: scrolling difficulty rows, with the two play buttons pinned underneath so they are always visible
+        val rowsCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        rowsCol.addView(act.label("Difficulty", 12f, Ui.DIM))
         for (d in Difficulty.values()) {
-            right.addView(difficultyRow(d), lp(MATCH, act.dp(64)).apply { topMargin = act.dp(8) })
+            rowsCol.addView(difficultyRow(d), lp(MATCH, act.dp(60)).apply { topMargin = act.dp(8) })
         }
-        right.addView(View(act), lp(MATCH, 0, 1f))
-        startBtn = act.button("Start", true) { start(sel) }.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f * act.uiScale())
-            minHeight = act.dp(64); minimumHeight = act.dp(64)
+        val rowsScroll = ScrollView(act).apply { isVerticalScrollBarEnabled = false; addView(rowsCol) }
+        val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        right.addView(rowsScroll, lp(MATCH, 0, 1f))
+        startBtn = act.button("Play with kit", true) { start(sel) }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f * act.uiScale())
+            minHeight = act.dp(60); minimumHeight = act.dp(60)
         }
-        right.addView(startBtn, lp(MATCH, WRAP).apply { topMargin = act.dp(14) })
+        right.addView(startBtn, lp(MATCH, WRAP).apply { topMargin = act.dp(12) })
+        right.addView(act.button("Play without kit") { start(sel, true) }.apply {
+            minHeight = act.dp(48); minimumHeight = act.dp(48)
+        }, lp(MATCH, WRAP).apply { topMargin = act.dp(8) })
         body.addView(right, lp(0, MATCH, 1f).apply { leftMargin = act.dp(24) })
         col.addView(body, lp(MATCH, 0, 1f))
 
         val foot = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, act.dp(14), 0, 0) }
         foot.addView(act.button("Back") { act.showLibrary() })
         foot.addView(act.button("Options") { optionsHost.visibility = View.VISIBLE }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
-        foot.addView(act.button("Play without kit") { start(sel, true) }, lp(WRAP, WRAP).apply { leftMargin = act.dp(10) })
         foot.addView(View(act), lp(0, 0, 1f))
         foot.addView(act.label("Speed ${(act.prefs.getFloat("speed", 1f) * 100).toInt()}%", 12f, Ui.DIM))
         col.addView(foot)
