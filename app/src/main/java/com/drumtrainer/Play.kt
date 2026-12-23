@@ -240,7 +240,9 @@ class PlayScreen(
 ) : Screen {
     private var scoreCard: View? = null
     private val kitMap = KitMiniMap(act)
+    private val hint = act.label("", 16f, Ui.RED, true)
     private var kmLo = 0
+    private val clearHint = Runnable { hint.text = "" }
     override val root = FrameLayout(act)
     private val video = BackgroundVideo(act)
     private val dim = View(act)
@@ -341,6 +343,9 @@ class PlayScreen(
         root.addView(kitMap, FrameLayout.LayoutParams(side, side, Gravity.BOTTOM or Gravity.START)
             .apply { setMargins(act.dp(20) + act.safe(), 0, 0, act.dp(28) + act.safe()) })
 
+        root.addView(hint, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { setMargins(0, 0, 0, act.dp(36) + act.safe()) })
+
         // judgement, right
         val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         right.addView(judge)
@@ -392,7 +397,11 @@ class PlayScreen(
         s.engine.start(from, if (resume) 0.0 else 60.0 / song.chart.bpm)
         s.speed = s.engine.effSpeed
         s.running = true; started = true
-        if (!watch) act.hitListener = { lane, _, nanos ->
+        if (!watch) act.hitListener = { lane, note, nanos ->
+            if (lane < 0 && s.running) hint.post {
+                hint.text = "Pad sent note $note, which isn't mapped to a drum. Run Kit setup."
+                hint.removeCallbacks(clearHint); hint.postDelayed(clearHint, 2500)
+            }
             if (lane >= 0 && s.running) {
                 val t = s.engine.songTimeAt(nanos) - s.offsetMs / 1000.0 * s.speed
                 val q = s.scoring.onHit(lane, t, s.speed.toDouble())
