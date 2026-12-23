@@ -282,6 +282,18 @@ class Scoring(private val notes: List<Note>, private val lenient: Double = 1.0) 
     fun grade(p: Double) = when { p >= 95 -> "S"; p >= 90 -> "A"; p >= 80 -> "B"; p >= 70 -> "C"; p >= 60 -> "D"; else -> "F" }
 
     /** @return 0 = nothing matched, else 1 good / 2 great / 3 perfect */
+    /** Signed distance in ms (real time, + = you were late) from [t] to the closest note on [lane], or null if none within half a second. */
+    @Synchronized fun nearestMs(lane: Int, t: Double, speed: Double): Int? {
+        var best: Double? = null
+        for (i in max(0, lo - 4) until n) {
+            if (notes[i].t > t + 0.5 * speed) break
+            if (notes[i].lane != lane || notes[i].t < t - 0.5 * speed) continue
+            val d = t - notes[i].t
+            if (best == null || abs(d) < abs(best)) best = d
+        }
+        return best?.let { (it / speed * 1000).toInt() }
+    }
+
     @Synchronized fun onHit(lane: Int, t: Double, speed: Double): Int {
         val win = 0.1 * speed * lenient
         while (lo < n && state[lo].toInt() != 0) lo++

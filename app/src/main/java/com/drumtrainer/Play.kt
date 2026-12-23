@@ -241,6 +241,7 @@ class PlayScreen(
     private var scoreCard: View? = null
     private val kitMap = KitMiniMap(act)
     private val hint = act.label("", 16f, Ui.RED, true)
+    private val monitor = act.label("", 12f, Ui.DIM)
     private var kmLo = 0
     private val clearHint = Runnable { hint.text = "" }
     override val root = FrameLayout(act)
@@ -346,6 +347,9 @@ class PlayScreen(
         root.addView(hint, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { setMargins(0, 0, 0, act.dp(36) + act.safe()) })
 
+        root.addView(monitor, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
+            .apply { setMargins(act.dp(24) + act.safe(), 0, 0, act.dp(8) + act.safe()) })
+
         // judgement, right
         val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         right.addView(judge)
@@ -404,7 +408,15 @@ class PlayScreen(
             }
             if (lane >= 0 && s.running) {
                 val t = s.engine.songTimeAt(nanos) - s.offsetMs / 1000.0 * s.speed
+                val near = s.scoring.nearestMs(lane, t, s.speed.toDouble())
                 val q = s.scoring.onHit(lane, t, s.speed.toDouble())
+                monitor.post {
+                    monitor.text = "Last hit: ${Lane.NAMES[lane]} (note $note)  -  " + when {
+                        near == null -> "no ${Lane.NAMES[lane].lowercase()} note near that moment"
+                        q > 0 -> "scored (${if (near >= 0) near else -near} ms ${if (near >= 0) "late" else "early"})"
+                        else -> "missed by ${if (near >= 0) near else -near} ms ${if (near >= 0) "late" else "early"}"
+                    }
+                }
                 s.flash(lane, nanos, if (q > 0) q else 1)
                 kitMap.post { kitMap.hit(lane) }
             }
