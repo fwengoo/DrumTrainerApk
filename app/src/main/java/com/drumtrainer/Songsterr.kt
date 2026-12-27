@@ -35,7 +35,7 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
     private val midiChip: TextView
     private val audioChip: TextView
     private val addBtn: android.widget.Button
-    private val hint: TextView
+    private val hint: TextView = act.label("", 12f, Ui.TEXT)
 
     private val clearHint = Runnable { hint.visibility = View.GONE }
     /** Shows a message over the page for a few seconds, so it never sits on top of Songsterr's controls. */
@@ -179,7 +179,6 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         addBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * act.uiScale())
         bar.addView(addBtn)
         root.addView(bar, FrameLayout.LayoutParams(-1, barH, Gravity.TOP))
-        hint = act.label("", 12f, Ui.TEXT)
         hint.setBackgroundColor(Color.argb(220, 18, 19, 22)); hint.setPadding(act.dp(14), act.dp(6), act.dp(14), act.dp(6))
         root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = act.dp(10) })
         refresh()
