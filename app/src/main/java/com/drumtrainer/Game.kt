@@ -89,6 +89,7 @@ object Simplifier {
         val b = chart.beats
         if (d == Difficulty.HARD || b.size < 4) return chart.notes
         if (d == Difficulty.KIDS) return kids(chart)
+        if (chart.notes.size >= 8) return adaptive(chart, if (d == Difficulty.MEDIUM) 0.7 else 0.35)
         val picked = ArrayList<Note>()
         // Swung / shuffled songs put their "and" at 2/3 of a beat instead of 1/2: only then accept that position.
         var swung = 0; var straight16 = 0
@@ -124,6 +125,100 @@ object Simplifier {
         }
         val out = if (d == Difficulty.MEDIUM) thin(picked, 3) { if (it == 2) 0.10 else 0.14 } else thin(picked, 2) { 0.28 }
         return if (d == Difficulty.EASY && out.size < 8) apply(chart, Difficulty.MEDIUM) else out
+    }
+
+    // ---- Adaptive simplification -------------------------------------------------------------
+    // Each bar gets a difficulty score from how fast the hands and the kick foot have to move, how many
+    // limbs play at once and how much is off the beat. Bars at or under the level's limit are left exactly
+    // as written; only bars above it lose notes, least important first, until they fit.
+
+    private fun nearBeat(b: DoubleArray, t: Double): BooleanArray {          // [onBeat, onHalf]
+        val i = lastLE(b, t).coerceIn(0, b.size - 2)
+        val per = b[i + 1] - b[i]
+        if (per <= 0.0) return booleanArrayOf(false, false)
+        val p = (t - b[i]) / per; val q = p - floor(p)
+        return booleanArrayOf(minOf(q, 1 - q) * per < 0.045, abs(q - 0.5) * per < 0.045)
+    }
+
+    private fun strains(l: List<Note>, prevHand: Double?, prevFoot: Double?): DoubleArray {
+        val s = DoubleArray(l.size)
+        var ph = prevHand; var pf = prevFoot
+        var i = 0
+        while (i < l.size) {
+            var j = i
+            while (j + 1 < l.size && l[j + 1].t - l[i].t < 0.03) j++
+            val t = l[i].t
+            val hands = (i..j).filter { l[it].lane != 0 }
+            val foot = (i..j).filter { l[it].lane == 0 }
+            if (hands.isNotEmpty()) {
+                val gap = if (ph != null) t - ph else 9.0
+                val v = minOf(max(0.0, (0.32 - gap) / 0.12), 2.5)
+                for (k in hands) s[k] += v
+                ph = t
+            }
+            if (foot.isNotEmpty()) {
+                val gap = if (pf != null) t - pf else 9.0
+                val v = minOf(max(0.0, (0.42 - gap) / 0.15), 2.5)
+                for (k in foot) s[k] += v
+                pf = t
+            }
+            val limbs = minOf(hands.size, 2) + (if (foot.isNotEmpty()) 1 else 0)
+            if (limbs >= 3) for (k in i..j) s[k] += 0.3
+            if (hands.size > 2) for (k in i..j) s[k] += 0.5 * (hands.size - 2)
+            i = j + 1
+        }
+        return s
+    }
+
+    private fun barDifficulty(l: List<Note>, s: DoubleArray, beats: DoubleArray): Double {
+        if (l.isEmpty()) return 0.0
+        var off = 0
+        for (n in l) { val nb = nearBeat(beats, n.t); if (!nb[0] && !nb[1]) off++ }
+        return s.sum() / l.size + 0.5 * off / l.size
+    }
+
+    /** How willing we are to drop a note: backbone kick/snare on the beat last, off-beat extras first. */
+    private fun dropWeight(n: Note, beats: DoubleArray, downs: List<Double>): Double {
+        val nb = nearBeat(beats, n.t)
+        return when (n.lane) {
+            0, 1 -> if (nb[0]) 0.12 else if (nb[1]) 0.45 else 0.8
+            2, 7 -> if (nb[0]) 0.45 else if (nb[1]) 0.7 else 1.0
+            6 -> if (downs.any { abs(it - n.t) < 0.05 }) 0.5 else 1.0
+            else -> if (nb[0]) 0.6 else 0.95
+        }
+    }
+
+    private fun adaptive(chart: Chart, limit: Double): List<Note> {
+        val beats = chart.beats
+        val downs = ArrayList<Double>()
+        for (i in beats.indices) if (chart.beatDown[i]) downs.add(beats[i])
+        val bounds = ArrayList<Double>(if (downs.size >= 2) downs else beats.filterIndexed { i, _ -> i % 4 == 0 })
+        bounds.add(beats.last() + (beats.last() - beats[beats.size - 2]) * 4)
+        val all = chart.notes.sortedBy { it.t }
+        val out = ArrayList<Note>()
+        var idx = 0
+        var ph: Double? = null; var pf: Double? = null
+        for (k in 0 until bounds.size - 1) {
+            val hi = bounds[k + 1] - 0.02
+            val bar = ArrayList<Note>()
+            while (idx < all.size && (all[idx].t < hi || k == bounds.size - 2)) { bar.add(all[idx]); idx++ }
+            while (bar.isNotEmpty()) {
+                val s = strains(bar, ph, pf)
+                if (barDifficulty(bar, s, beats) <= limit) break
+                var best = -1; var bestScore = 0.05
+                for (m in bar.indices) {
+                    val nb = nearBeat(beats, bar[m].t)
+                    val sc = (s[m] + (if (nb[0] || nb[1]) 0.0 else 0.3)) * dropWeight(bar[m], beats, downs)
+                    if (sc > bestScore) { bestScore = sc; best = m }
+                }
+                if (best < 0) break
+                bar.removeAt(best)
+            }
+            out.addAll(bar)
+            bar.lastOrNull { it.lane != 0 }?.let { ph = it.t }
+            bar.lastOrNull { it.lane == 0 }?.let { pf = it.t }
+        }
+        return out
     }
 
     /** Kids: only kick and snare, on the beat, never closer than 0.45 s (fast songs go half-time). */
@@ -204,7 +299,7 @@ object Library {
                     z.closeEntry(); e = z.nextEntry
                 }
             }
-            if (!want.all { File(tmp, it).exists() }) { tmp.deleteRecursively(); return "That isn't a .drumsong file." }
+            if (!want.all { File(tmp, it).exists() }) { tmp.deleteRecursively(); return "Pick the MIDI file you exported from Songsterr (and its MP3 or WAV)." }
             val c = Chart.parse(File(tmp, "chart.json").readText())
             val label = (if (c.artist.isNotEmpty()) "${c.artist} - ${c.title}" else c.title)
                 .replace(Regex("[^A-Za-z0-9 _.-]"), "_")

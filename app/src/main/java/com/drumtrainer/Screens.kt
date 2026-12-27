@@ -46,7 +46,7 @@ class LibraryScreen(private val act: MainActivity) : Screen {
                 background = act.glassBg(24)
             }
             empty.addView(act.label("No songs yet", 30f, Ui.YELLOW, true))
-            empty.addView(act.label("Make songs with Drum Chart Maker on your PC, copy the .drumsong files to this device, then tap Import songs.",
+            empty.addView(act.label("On Songsterr (Plus), export a song as MIDI, and as MP3 or WAV if you want the music. Then tap Import from Songsterr and pick both files together. Songs are saved here, so you only import once.",
                 17f, Ui.DIM).apply { gravity = Gravity.CENTER; setPadding(0, act.dp(10), 0, 0) })
             root.addView(empty, lp(MATCH, 0, 1f).apply { topMargin = act.dp(18) })
         } else {
@@ -107,7 +107,7 @@ class LibraryScreen(private val act: MainActivity) : Screen {
             root.addView(list, lp(MATCH, 0, 1f).apply { topMargin = act.dp(16) })
         }
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, act.dp(14), 0, 0) }
-        row.addView(act.button("Import songs", songs.isEmpty()) { act.pickFiles() })
+        row.addView(act.button("Import from Songsterr", songs.isEmpty()) { act.pickFiles() })
         // Kit setup and timing only make sense with a kit plugged in, so they only appear then.
         val kitBtns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
         kitBtns.addView(act.button(if (act.kitDone) "Kit setup" else "Set up my kit (do this first)", !act.kitDone) { act.showKitSetup() },
