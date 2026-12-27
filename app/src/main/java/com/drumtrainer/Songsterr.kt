@@ -53,7 +53,6 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         addBtn.alpha = if (midi != null) 1f else 0.4f
         if (midi != null) say(if (audio == null) "Got the MIDI. Export the MP3 or WAV as well for music, or tap Add to library for a click track." else "Got both files. Tap Add to library.")
     }
-    }
 
     private fun saved(f: File) {
         val n = f.name
