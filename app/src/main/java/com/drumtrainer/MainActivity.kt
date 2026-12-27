@@ -83,6 +83,8 @@ class MainActivity : Activity() {
                 val e = SongImport.importMidi(this, midi.first, audio?.first)
                 if (e == null) { ok++; if (audio == null) note = " (no audio picked: you will hear a click track only)" } else err = e
             }
+            if (midi == null && named.any { SongImport.isAudio(it.second) })
+                err = "That's only audio. Pick the MIDI file at the same time (select both in one go)."
             for ((u, n) in named) if (!SongImport.isMidi(n) && !SongImport.isAudio(n)) { val e = Library.importZip(this, u); if (e == null) ok++ else err = e }
             runOnUiThread {
                 Toast.makeText(this, if (err != null && ok == 0) err else "Imported $ok song(s)$note", Toast.LENGTH_LONG).show()
