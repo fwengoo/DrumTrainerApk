@@ -19,11 +19,11 @@ object Decoder {
     /** Plain 16-bit PCM .wav (used by the bundled song); mono is duplicated to stereo. */
     private fun decodeWav(path: String): Pcm {
         val b = ByteBuffer.wrap(File(path).readBytes()).order(ByteOrder.LITTLE_ENDIAN)
-        var p = 12; var ch = 1; var dataPos = -1; var dataLen = 0
+        var p = 12; var ch = 1; var rate = AudioEngine.SR; var dataPos = -1; var dataLen = 0
         while (p + 8 <= b.limit()) {
             val id = String(ByteArray(4) { b.get(p + it) }, Charsets.US_ASCII)
             val len = b.getInt(p + 4)
-            if (id == "fmt ") ch = b.getShort(p + 10).toInt()
+            if (id == "fmt ") { ch = b.getShort(p + 10).toInt(); rate = b.getInt(p + 12) }
             if (id == "data") { dataPos = p + 8; dataLen = min(len, b.limit() - dataPos); break }
             p += 8 + len + (len and 1)
         }
@@ -35,16 +35,32 @@ object Decoder {
             out[2 * i] = l
             out[2 * i + 1] = if (ch >= 2) b.getShort(dataPos + i * 2 * ch + 2) else l
         }
+        return toEngineRate(Pcm(out, n), rate)
+    }
+
+    /** Linear resample of 16-bit stereo to the engine rate (44.1 kHz); imported files are often 48 kHz. */
+    private fun toEngineRate(p: Pcm, rate: Int): Pcm {
+        if (rate == AudioEngine.SR || rate <= 0) return p
+        val n = (p.frames.toLong() * AudioEngine.SR / rate).toInt()
+        val out = ShortArray(n * 2)
+        val step = rate.toDouble() / AudioEngine.SR
+        for (i in 0 until n) {
+            val x = i * step; val j = x.toInt(); val f = x - j
+            val j2 = min(j + 1, p.frames - 1)
+            for (c in 0..1) out[2 * i + c] = (p.data[2 * j + c] * (1 - f) + p.data[2 * j2 + c] * f).toInt().toShort()
+        }
         return Pcm(out, n)
     }
 
     fun decode(path: String, expectedFrames: Int): Pcm {
         if (path.endsWith(".wav", ignoreCase = true)) return decodeWav(path)
-        val out = ShortArray((expectedFrames + 88200) * 2)
         val ex = MediaExtractor()
         ex.setDataSource(path)
         ex.selectTrack(0)
         val fmt = ex.getTrackFormat(0)
+        val rate = if (fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) else AudioEngine.SR
+        val durFrames = if (fmt.containsKey(MediaFormat.KEY_DURATION)) (fmt.getLong(MediaFormat.KEY_DURATION) / 1e6 * rate).toInt() else 0
+        val out = ShortArray((max(expectedFrames * rate.toLong() / AudioEngine.SR, durFrames.toLong()) + 2L * rate).toInt() * 2)
         val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
         codec.configure(fmt, null, null, 0)
         codec.start()
@@ -87,7 +103,7 @@ object Decoder {
             }
         }
         codec.stop(); codec.release(); ex.release()
-        return Pcm(out, pos / 2)
+        return toEngineRate(Pcm(out, pos / 2), rate)
     }
 }
 

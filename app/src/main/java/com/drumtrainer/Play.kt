@@ -281,8 +281,10 @@ class PlayScreen(
         root.addView(status, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
         Thread {
             try {
-                val b = Decoder.decode(audioFile(song.dir, "backing").path, song.chart.frames)
-                val d = Decoder.decode(audioFile(song.dir, "drums").path, song.chart.frames)
+                // Songs imported from MIDI may have no audio (click only) and never have a separate drum stem.
+                val bf = audioFile(song.dir, "backing"); val df = audioFile(song.dir, "drums")
+                val b = if (bf.exists()) Decoder.decode(bf.path, song.chart.frames) else Pcm(ShortArray(song.chart.frames * 2), song.chart.frames)
+                val d = if (df.exists()) Decoder.decode(df.path, song.chart.frames) else Pcm(ShortArray(b.frames * 2), b.frames)
                 val eng = AudioEngine(b.data, d.data, min(b.frames, d.frames), song.chart.beats, song.chart.beatDown)
                 act.runOnUiThread {
                     val s = Session(song.chart, eng, notes); session = s; renderer.session = s

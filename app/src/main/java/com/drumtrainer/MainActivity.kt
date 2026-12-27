@@ -74,10 +74,18 @@ class MainActivity : Activity() {
         data.clipData?.let { for (k in 0 until it.itemCount) uris.add(it.getItemAt(k).uri) }
         data.data?.let { uris.add(it) }
         Thread {
-            var ok = 0; var err: String? = null
-            for (u in uris) { val e = Library.importZip(this, u); if (e == null) ok++ else err = e }
+            var ok = 0; var err: String? = null; var note = ""
+            val named = uris.map { it to SongImport.displayName(this, it) }
+            val midi = named.firstOrNull { SongImport.isMidi(it.second) }
+            if (midi != null) {
+                // MIDI (e.g. a Songsterr export) plus, optionally, an audio file picked at the same time
+                val audio = named.firstOrNull { SongImport.isAudio(it.second) }
+                val e = SongImport.importMidi(this, midi.first, audio?.first)
+                if (e == null) { ok++; if (audio == null) note = " (no audio picked: you will hear a click track only)" } else err = e
+            }
+            for ((u, n) in named) if (!SongImport.isMidi(n) && !SongImport.isAudio(n)) { val e = Library.importZip(this, u); if (e == null) ok++ else err = e }
             runOnUiThread {
-                Toast.makeText(this, if (err != null && ok == 0) err else "Imported $ok song(s)", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, if (err != null && ok == 0) err else "Imported $ok song(s)$note", Toast.LENGTH_LONG).show()
                 if (screen is LibraryScreen) showLibrary()
             }
         }.start()

@@ -61,7 +61,8 @@ class Chart(
 class SongInfo(val dir: File, val chart: Chart)
 
 /** Imported songs use .ogg; the bundled sample song uses .wav. */
-fun audioFile(dir: File, name: String): File = File(dir, "$name.ogg").takeIf { it.exists() } ?: File(dir, "$name.wav")
+fun audioFile(dir: File, name: String): File =
+    arrayOf("ogg", "wav", "mp3", "m4a", "flac", "aac").map { File(dir, "$name.$it") }.firstOrNull { it.exists() } ?: File(dir, "$name.ogg")
 
 enum class Difficulty(val label: String, val blurb: String, val leniency: Double = 1.0) {
     KIDS("Kids", "Just kick and snare, nice and slow", 1.8),
