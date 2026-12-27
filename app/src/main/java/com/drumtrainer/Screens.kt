@@ -46,7 +46,7 @@ class LibraryScreen(private val act: MainActivity) : Screen {
                 background = act.glassBg(24)
             }
             empty.addView(act.label("No songs yet", 30f, Ui.YELLOW, true))
-            empty.addView(act.label("Tap Search Songsterr, find a song, and export it (MIDI, plus MP3 or WAV if you want the music). Tap Search Songsterr to do all of that inside this app. Songs are saved here, so you only import once.",
+            empty.addView(act.label("Tap Search Songsterr, find a song, and export it (MIDI, plus MP3 or WAV if you want the music). Songs are saved here, so you only import once.",
                 17f, Ui.DIM).apply { gravity = Gravity.CENTER; setPadding(0, act.dp(10), 0, 0) })
             root.addView(empty, lp(MATCH, 0, 1f).apply { topMargin = act.dp(18) })
         } else {
