@@ -28,6 +28,8 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
     override val root = LinearLayout(act)
     private val wv = WebView(act)
     private val dir = File(act.cacheDir, "songsterr").apply { deleteRecursively(); mkdirs() }
+    private var desktop = true
+    private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     private var midi: File? = null
     private var audio: File? = null
     private val midiChip: TextView
@@ -111,7 +113,7 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         s.setSupportZoom(true); s.builtInZoomControls = true; s.displayZoomControls = false
         s.useWideViewPort = true; s.loadWithOverviewMode = true
         // the full website (not the phone version) is the one with the Export menu
-        s.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        s.userAgentString = DESKTOP_UA
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
         wv.addJavascriptInterface(Bridge(), "DrumApp")
@@ -145,6 +147,28 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         addBtn = act.button("Add to library", true) { addToLibrary() }
         bar.addView(addBtn)
         root.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        // page controls: if the sign-in link is hidden, switch between the desktop and phone versions or zoom
+        val tools = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(act.dp(16) + act.safe(), 0, act.dp(16) + act.safe(), act.dp(8))
+        }
+        fun tool(t: String, onClick: (android.widget.Button) -> Unit) = act.button(t) { }.also { b ->
+            b.setOnClickListener { onClick(b) }
+            b.minHeight = act.dp(38); b.minimumHeight = act.dp(38)
+            tools.addView(b, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = act.dp(8) })
+        }
+        tool("Home") { wv.loadUrl("https://www.songsterr.com/") }
+        tool("Reload") { wv.reload() }
+        tool("Phone site") { b ->
+            desktop = !desktop
+            wv.settings.userAgentString = if (desktop) DESKTOP_UA else null
+            wv.settings.useWideViewPort = desktop; wv.settings.loadWithOverviewMode = desktop
+            b.text = if (desktop) "Phone site" else "Desktop site"
+            wv.reload()
+        }
+        tool("Bigger") { wv.settings.textZoom = minOf(wv.settings.textZoom + 20, 220) }
+        tool("Smaller") { wv.settings.textZoom = maxOf(wv.settings.textZoom - 20, 60) }
+        root.addView(tools, LinearLayout.LayoutParams(-1, -2))
         root.addView(wv, LinearLayout.LayoutParams(-1, 0, 1f))
         refresh()
         setup()
