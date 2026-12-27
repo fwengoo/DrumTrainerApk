@@ -50,9 +50,6 @@ object MidiChart {
             val end = min(data.size.toLong(), p + u32()).toInt()
             if (id != "MTrk") { p = end; continue }
             var tick = 0L; var run = 0
-            var trackName = ""
-            val cand = ArrayList<IntArray>()      // tick (as int), note, channel
-            val candTick = ArrayList<Long>()
             while (p < end) {
                 tick += varlen()
                 var st = u8()
@@ -61,7 +58,6 @@ object MidiChart {
                     val type = u8(); val len = varlen().toInt(); val m = p
                     if (type == 0x51 && len == 3) tempos.add(longArrayOf(tick, ((u8() shl 16) or (u8() shl 8) or u8()).toLong()))
                     if (type == 0x58 && len >= 2) sigs.add(longArrayOf(tick, u8().toLong(), 1L shl u8()))
-                    if (type == 0x03) trackName = String(data, m, min(len, data.size - m), Charsets.ISO_8859_1).trim()
                     if (type == 0x03) trackName = String(data, m, min(len, data.size - m), Charsets.ISO_8859_1).trim()
                     p = m + len
                 } else if (st == 0xF0 || st == 0xF7) {
