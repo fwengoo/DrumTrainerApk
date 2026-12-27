@@ -106,6 +106,16 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         }
     }
 
+    private var desktop = true
+    private var zoom = 100
+    private val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+    /** Desktop site has the Export menu; the phone site is easier to find the sign-in on. Flip if you can't see something. */
+    private fun applyView() {
+        wv.settings.userAgentString = if (desktop) desktopUa else null
+        wv.settings.textZoom = zoom
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setup() {
         val s = wv.settings
@@ -139,6 +149,14 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
             setPadding(act.dp(16) + act.safe(), act.dp(8) + act.safe(), act.dp(16) + act.safe(), act.dp(8))
         }
         bar.addView(act.button("Back") { onBack() })
+        val viewBtn = act.button("Phone view") { }
+        viewBtn.setOnClickListener {
+            desktop = !desktop; applyView(); viewBtn.text = if (desktop) "Phone view" else "Desktop view"; wv.reload()
+        }
+        bar.addView(viewBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
+        bar.addView(act.button("Home") { wv.loadUrl("https://www.songsterr.com/") }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
+        bar.addView(act.button("A+") { zoom = minOf(250, zoom + 25); applyView() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
+        bar.addView(act.button("A-") { zoom = maxOf(50, zoom - 25); applyView() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
         midiChip = act.label("MIDI", 14f, Ui.DIM, true); audioChip = act.label("Audio (optional)", 14f, Ui.DIM, true)
         bar.addView(midiChip, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(16) })
         bar.addView(audioChip, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(14) })
