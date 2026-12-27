@@ -39,8 +39,12 @@ object MidiChart {
         p = 8 + 6 + (u32Skip(data) )
         val tempos = ArrayList<LongArray>()      // tick, microseconds per quarter
         val sigs = ArrayList<LongArray>()        // tick, numerator, denominator
-        val hits = ArrayList<LongArray>()        // tick, lane
+        val hits = ArrayList<LongArray>()        // tick, lane (channel 10 notes)
+        val named = ArrayList<LongArray>()       // tick, lane (notes of tracks called "drums" etc. on any channel)
+        val seen = ArrayList<String>()           // what the file holds, for the error message
         for (t in 0 until tracks) {
+            var trackName = ""; val chans = java.util.TreeSet<Int>(); var count = 0
+            val own = ArrayList<LongArray>()
             if (p + 8 > data.size) break
             val id = String(data, p, 4, Charsets.US_ASCII); p += 4
             val end = min(data.size.toLong(), p + u32()).toInt()
@@ -54,18 +58,28 @@ object MidiChart {
                     val type = u8(); val len = varlen().toInt(); val m = p
                     if (type == 0x51 && len == 3) tempos.add(longArrayOf(tick, ((u8() shl 16) or (u8() shl 8) or u8()).toLong()))
                     if (type == 0x58 && len >= 2) sigs.add(longArrayOf(tick, u8().toLong(), 1L shl u8()))
+                    if (type == 0x03) trackName = String(data, m, min(len, data.size - m), Charsets.ISO_8859_1).trim()
                     p = m + len
                 } else if (st == 0xF0 || st == 0xF7) {
                     p += varlen().toInt()
                 } else {
                     val kind = st and 0xF0; val ch = st and 0x0F
                     val a = u8(); val b = if (kind == 0xC0 || kind == 0xD0) 0 else u8()
-                    if (kind == 0x90 && b > 0 && ch == 9) lanes[a]?.let { hits.add(longArrayOf(tick, it.toLong())) }
+                    if (kind == 0x90 && b > 0) {
+                        chans.add(ch + 1); count++
+                        lanes[a]?.let { l -> own.add(longArrayOf(tick, l.toLong())); if (ch == 9) hits.add(longArrayOf(tick, l.toLong())) }
+                    }
                 }
             }
+            if (count > 0) seen.add("${trackName.ifEmpty { "track ${t + 1}" }} (channel ${chans.joinToString("/")})")
+            if (Regex("drum|perc|kit", RegexOption.IGNORE_CASE).containsMatchIn(trackName)) named.addAll(own)
             p = end
         }
-        require(hits.size >= 8) { "I couldn't find a drum part in that MIDI file. In Songsterr, export with the drum track selected." }
+        if (hits.size < 8 && named.size >= 8) hits.addAll(named)       // drum track on an unusual channel
+        require(hits.size >= 8) {
+            "No drum part in that MIDI file. It contains: " + (seen.joinToString(", ").ifEmpty { "no notes" }) +
+                ". On Songsterr open the Drums track first, then export again."
+        }
 
         tempos.sortBy { it[0] }
         if (tempos.isEmpty() || tempos[0][0] != 0L) tempos.add(0, longArrayOf(0, 500000))
