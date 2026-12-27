@@ -2,6 +2,7 @@ package com.drumtrainer
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.util.Base64
 import android.view.Gravity
@@ -25,7 +26,7 @@ import java.net.URL
  * any MIDI or audio file it hands over is caught here, and "Add to library" imports them.
  */
 class SongsterrScreen(private val act: MainActivity) : Screen {
-    override val root = LinearLayout(act)
+    override val root = FrameLayout(act)
     private val wv = WebView(act)
     private val dir = File(act.cacheDir, "songsterr").apply { deleteRecursively(); mkdirs() }
     private val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -39,7 +40,7 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
     private fun refresh() {
         midiChip.text = if (midi != null) "MIDI \u2713" else "MIDI"
         midiChip.setTextColor(if (midi != null) Ui.ACC else Ui.DIM)
-        audioChip.text = if (audio != null) "Audio \u2713" else "Audio (optional)"
+        audioChip.text = if (audio != null) "Audio \u2713" else "Audio"
         audioChip.setTextColor(if (audio != null) Ui.ACC else Ui.DIM)
         addBtn.isEnabled = midi != null
         addBtn.alpha = if (midi != null) 1f else 0.4f
@@ -107,11 +108,10 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
 
     private var desktop = true
     private var zoom = 100
-    private val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
     /** Desktop site has the Export menu; the phone site is easier to find the sign-in on. Flip if you can't see something. */
     private fun applyView() {
-        wv.settings.userAgentString = if (desktop) desktopUa else null
+        wv.settings.userAgentString = if (desktop) DESKTOP_UA else null
         wv.settings.textZoom = zoom
     }
 
@@ -122,7 +122,7 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         s.setSupportZoom(true); s.builtInZoomControls = true; s.displayZoomControls = false
         s.useWideViewPort = true; s.loadWithOverviewMode = true
         // the full website (not the phone version) is the one with the Export menu
-        s.userAgentString = DESKTOP_UA
+        applyView()
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
         wv.addJavascriptInterface(Bridge(), "DrumApp")
@@ -141,52 +141,41 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
     }
 
     init {
-        root.orientation = LinearLayout.VERTICAL
         root.background = PartyDrawable()
+        val barH = act.dp(60) + act.safe()
+        // the page fills everything under one compact control bar
+        root.addView(wv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = barH })
         val bar = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(act.dp(16) + act.safe(), act.dp(8) + act.safe(), act.dp(16) + act.safe(), act.dp(8))
+            setPadding(act.dp(12) + act.safe(), act.safe(), act.dp(12) + act.safe(), 0)
+            setBackgroundColor(Ui.BG)
         }
-        bar.addView(act.button("Back") { onBack() })
-        val viewBtn = act.button("Phone view") { }
-        viewBtn.setOnClickListener {
-            desktop = !desktop; applyView(); viewBtn.text = if (desktop) "Phone view" else "Desktop view"; wv.reload()
+        fun small(t: String, filled: Boolean = false, onClick: (android.widget.Button) -> Unit): android.widget.Button =
+            act.button(t, filled) { }.also { b ->
+                b.setOnClickListener { onClick(b) }
+                b.minHeight = act.dp(44); b.minimumHeight = act.dp(44)
+                b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * act.uiScale())
+                bar.addView(b, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = act.dp(6) })
+            }
+        small("Back") { onBack() }
+        small("Home") { wv.loadUrl("https://www.songsterr.com/") }
+        small("Phone view") { b ->
+            desktop = !desktop; applyView(); b.text = if (desktop) "Phone view" else "Desktop view"; wv.reload()
         }
-        bar.addView(viewBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
-        bar.addView(act.button("Home") { wv.loadUrl("https://www.songsterr.com/") }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
-        bar.addView(act.button("A+") { zoom = minOf(250, zoom + 25); applyView() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
-        bar.addView(act.button("A-") { zoom = maxOf(50, zoom - 25); applyView() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(8) })
-        midiChip = act.label("MIDI", 14f, Ui.DIM, true); audioChip = act.label("Audio (optional)", 14f, Ui.DIM, true)
-        bar.addView(midiChip, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(16) })
-        bar.addView(audioChip, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(14) })
-        hint = act.label("", 12f, Ui.DIM)
-        bar.addView(hint, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = act.dp(16); rightMargin = act.dp(12) })
+        small("A+") { zoom = minOf(250, zoom + 25); applyView() }
+        small("A-") { zoom = maxOf(50, zoom - 25); applyView() }
+        midiChip = act.label("MIDI", 13f, Ui.DIM, true); audioChip = act.label("Audio", 13f, Ui.DIM, true)
+        bar.addView(midiChip, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(10) })
+        bar.addView(audioChip, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(10) })
+        bar.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
         addBtn = act.button("Add to library", true) { addToLibrary() }
+        addBtn.minHeight = act.dp(44); addBtn.minimumHeight = act.dp(44)
+        addBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * act.uiScale())
         bar.addView(addBtn)
-        root.addView(bar, LinearLayout.LayoutParams(-1, -2))
-        // page controls: if the sign-in link is hidden, switch between the desktop and phone versions or zoom
-        val tools = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(act.dp(16) + act.safe(), 0, act.dp(16) + act.safe(), act.dp(8))
-        }
-        fun tool(t: String, onClick: (android.widget.Button) -> Unit) = act.button(t) { }.also { b ->
-            b.setOnClickListener { onClick(b) }
-            b.minHeight = act.dp(38); b.minimumHeight = act.dp(38)
-            tools.addView(b, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = act.dp(8) })
-        }
-        tool("Home") { wv.loadUrl("https://www.songsterr.com/") }
-        tool("Reload") { wv.reload() }
-        tool("Phone site") { b ->
-            desktop = !desktop
-            wv.settings.userAgentString = if (desktop) DESKTOP_UA else null
-            wv.settings.useWideViewPort = desktop; wv.settings.loadWithOverviewMode = desktop
-            b.text = if (desktop) "Phone site" else "Desktop site"
-            wv.reload()
-        }
-        tool("Bigger") { wv.settings.textZoom = minOf(wv.settings.textZoom + 20, 220) }
-        tool("Smaller") { wv.settings.textZoom = maxOf(wv.settings.textZoom - 20, 60) }
-        root.addView(tools, LinearLayout.LayoutParams(-1, -2))
-        root.addView(wv, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(bar, FrameLayout.LayoutParams(-1, barH, Gravity.TOP))
+        hint = act.label("", 12f, Ui.TEXT)
+        hint.setBackgroundColor(Color.argb(220, 18, 19, 22)); hint.setPadding(act.dp(14), act.dp(6), act.dp(14), act.dp(6))
+        root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = act.dp(10) })
         refresh()
         setup()
     }
