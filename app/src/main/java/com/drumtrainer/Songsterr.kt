@@ -129,6 +129,9 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         wv.webChromeClient = WebChromeClient()
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { }
+            override fun onReceivedError(v: WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) {
+                if (r.isForMainFrame) hint.text = "Couldn't load that page (${e.description}). Check the internet connection, then tap Home."
+            }
         }
         wv.setDownloadListener { url, ua, disposition, mime, _ ->
             if (url.startsWith("blob:")) {
