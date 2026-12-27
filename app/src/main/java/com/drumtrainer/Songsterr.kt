@@ -37,6 +37,13 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
     private val addBtn: android.widget.Button
     private val hint: TextView
 
+    private val clearHint = Runnable { hint.visibility = View.GONE }
+    /** Shows a message over the page for a few seconds, so it never sits on top of Songsterr's controls. */
+    private fun say(msg: String, seconds: Int = 6) {
+        hint.text = msg; hint.visibility = View.VISIBLE
+        hint.removeCallbacks(clearHint); hint.postDelayed(clearHint, seconds * 1000L)
+    }
+
     private fun refresh() {
         midiChip.text = if (midi != null) "MIDI \u2713" else "MIDI"
         midiChip.setTextColor(if (midi != null) Ui.ACC else Ui.DIM)
@@ -44,11 +51,8 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         audioChip.setTextColor(if (audio != null) Ui.ACC else Ui.DIM)
         addBtn.isEnabled = midi != null
         addBtn.alpha = if (midi != null) 1f else 0.4f
-        hint.text = when {
-            midi == null -> "Find a song, then use Export (Songsterr Plus) and choose MIDI. Add audio too if you want the music."
-            audio == null -> "Got the MIDI. Export the MP3 or WAV as well for music, or tap Add to library for a click track."
-            else -> "Got both files. Tap Add to library."
-        }
+        if (midi != null) say(if (audio == null) "Got the MIDI. Export the MP3 or WAV as well for music, or tap Add to library for a click track." else "Got both files. Tap Add to library.")
+    }
     }
 
     private fun saved(f: File) {
@@ -130,7 +134,7 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { }
             override fun onReceivedError(v: WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) {
-                if (r.isForMainFrame) hint.text = "Couldn't load that page (${e.description}). Check the internet connection, then tap Home."
+                if (r.isForMainFrame) say("Couldn't load that page (${e.description}). Check the internet connection, then tap Home.", 15)
             }
         }
         wv.setDownloadListener { url, ua, disposition, mime, _ ->
@@ -180,6 +184,7 @@ class SongsterrScreen(private val act: MainActivity) : Screen {
         hint.setBackgroundColor(Color.argb(220, 18, 19, 22)); hint.setPadding(act.dp(14), act.dp(6), act.dp(14), act.dp(6))
         root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = act.dp(10) })
         refresh()
+        hint.visibility = View.GONE
         setup()
     }
 
