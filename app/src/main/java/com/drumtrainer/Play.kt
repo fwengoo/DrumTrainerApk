@@ -243,7 +243,9 @@ class PlayScreen(
     private val hint = act.label("", 16f, Ui.RED, true)
     private val monitor = act.label("", 12f, Ui.DIM)
     private var kmLo = 0
+    private var noMusic = false
     private val clearHint = Runnable { hint.text = "" }
+    private fun say(msg: String) { hint.setTextColor(Ui.ACC); hint.text = msg; hint.removeCallbacks(clearHint); hint.postDelayed(clearHint, 4000) }
     override val root = FrameLayout(act)
     private val video = BackgroundVideo(act)
     private val dim = View(act)
@@ -283,6 +285,7 @@ class PlayScreen(
             try {
                 // Songs imported from MIDI may have no audio (click only) and never have a separate drum stem.
                 val bf = audioFile(song.dir, "backing"); val df = audioFile(song.dir, "drums")
+                noMusic = !bf.exists()
                 val b = if (bf.exists()) Decoder.decode(bf.path, song.chart.frames) else Pcm(ShortArray(song.chart.frames * 2), song.chart.frames)
                 val d = if (df.exists()) Decoder.decode(df.path, song.chart.frames) else Pcm(ShortArray(b.frames * 2), b.frames)
                 val eng = AudioEngine(b.data, d.data, min(b.frames, d.frames), song.chart.beats, song.chart.beatDown)
@@ -394,18 +397,22 @@ class PlayScreen(
         options.refresh(); applyDim()
         s.engine.speed = options.speed()
         s.engine.drumsOn = act.prefs.getBoolean("drums", false) && (difficulty == Difficulty.HARD || watch)
-        s.engine.metronome = act.prefs.getBoolean("metro", false)
+        s.engine.metronome = act.prefs.getBoolean("metro", false) || noMusic     // MIDI-only songs: the click is all there is
         s.offsetMs = act.offsetFor(options.speed())
         val resume = started
         if (!resume) { s.scoring = Scoring(notes, difficulty.leniency); lastCombo = 0; shownNs = 0L; combo.text = ""; comboSub.text = "" }
         kmLo = 0
-        val from = if (resume) max(0.0, s.pausedClock - 1.0) else 0.0
+        // a long drum-free intro is skipped: start a few bars before the first note
+        val firstNote = notes.firstOrNull()?.t ?: 0.0
+        val skip = if (firstNote > 12.0) firstNote - 5.0 else 0.0
+        val from = if (resume) max(0.0, s.pausedClock - 1.0) else skip
+        if (!resume && skip > 0) say("Skipped ${skip.toInt()} s of intro with no drums.")
         s.engine.start(from, if (resume) 0.0 else 60.0 / song.chart.bpm)
         s.speed = s.engine.effSpeed
         s.running = true; started = true
         if (!watch) act.hitListener = { lane, note, nanos ->
             if (lane < 0 && s.running) hint.post {
-                hint.text = "Pad sent note $note, which isn't mapped to a drum. Run Kit setup."
+                hint.setTextColor(Ui.RED); hint.text = "Pad sent note $note, which isn't mapped to a drum. Run Kit setup."
                 hint.removeCallbacks(clearHint); hint.postDelayed(clearHint, 2500)
             }
             if (lane >= 0 && s.running) {

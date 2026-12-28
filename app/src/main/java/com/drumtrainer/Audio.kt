@@ -19,21 +19,35 @@ object Decoder {
     /** Plain 16-bit PCM .wav (used by the bundled song); mono is duplicated to stereo. */
     private fun decodeWav(path: String): Pcm {
         val b = ByteBuffer.wrap(File(path).readBytes()).order(ByteOrder.LITTLE_ENDIAN)
-        var p = 12; var ch = 1; var rate = AudioEngine.SR; var dataPos = -1; var dataLen = 0
+        var p = 12; var ch = 1; var rate = AudioEngine.SR; var bits = 16; var fmt = 1; var dataPos = -1; var dataLen = 0
         while (p + 8 <= b.limit()) {
             val id = String(ByteArray(4) { b.get(p + it) }, Charsets.US_ASCII)
             val len = b.getInt(p + 4)
-            if (id == "fmt ") { ch = b.getShort(p + 10).toInt(); rate = b.getInt(p + 12) }
-            if (id == "data") { dataPos = p + 8; dataLen = min(len, b.limit() - dataPos); break }
+            if (id == "fmt ") {
+                fmt = b.getShort(p + 8).toInt() and 0xFFFF; ch = b.getShort(p + 10).toInt(); rate = b.getInt(p + 12); bits = b.getShort(p + 22).toInt()
+                if (fmt == 0xFFFE && len >= 26) fmt = b.getShort(p + 32).toInt() and 0xFFFF     // WAVE_FORMAT_EXTENSIBLE: real format is in the sub-format
+            }
+            if (id == "data") { dataPos = p + 8; dataLen = if (len < 0) b.limit() - dataPos else min(len, b.limit() - dataPos); break }
             p += 8 + len + (len and 1)
         }
         require(dataPos >= 0) { "bad wav file" }
-        val n = dataLen / 2 / ch
+        require(ch in 1..8 && (fmt == 1 || fmt == 3) && bits in intArrayOf(16, 24, 32)) { "unsupported wav (format $fmt, $bits-bit)" }
+        val bytes = bits / 8
+        val n = dataLen / bytes / ch
         val out = ShortArray(n * 2)
+        fun sample(frame: Int, c: Int): Short {
+            val o = dataPos + (frame * ch + c) * bytes
+            return when {
+                bits == 16 -> b.getShort(o)
+                bits == 24 -> (((b.get(o + 2).toInt() shl 16) or ((b.get(o + 1).toInt() and 0xFF) shl 8) or (b.get(o).toInt() and 0xFF)) shr 8).toShort()
+                fmt == 3 -> (b.getFloat(o).coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                else -> (b.getInt(o) shr 16).toShort()
+            }
+        }
         for (i in 0 until n) {
-            val l = b.getShort(dataPos + i * 2 * ch)
+            val l = sample(i, 0)
             out[2 * i] = l
-            out[2 * i + 1] = if (ch >= 2) b.getShort(dataPos + i * 2 * ch + 2) else l
+            out[2 * i + 1] = if (ch >= 2) sample(i, 1) else l
         }
         return toEngineRate(Pcm(out, n), rate)
     }
