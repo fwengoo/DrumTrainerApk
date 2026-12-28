@@ -48,7 +48,8 @@ object MidiChart {
             val own = ArrayList<LongArray>()
             if (p + 8 > data.size) break
             val id = String(data, p, 4, Charsets.US_ASCII); p += 4
-            val end = min(data.size.toLong(), p + u32()).toInt()
+            val len = u32()                       // read first: u32() moves p, so it must not be inside the sum
+            val end = min(data.size.toLong(), p + len).toInt()
             if (id != "MTrk") { p = end; continue }
             var tick = 0L; var run = 0
             while (p < end) {
