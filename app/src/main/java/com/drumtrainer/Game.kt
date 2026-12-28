@@ -58,7 +58,7 @@ class Chart(
     }
 }
 
-class SongInfo(val dir: File, val chart: Chart)
+class SongInfo(val dir: File, val chart: Chart, val align: AlignData? = null)
 
 /** Imported songs use .ogg; the bundled sample song uses .wav. */
 fun audioFile(dir: File, name: String): File =
@@ -279,11 +279,12 @@ object Simplifier {
 object Library {
     private fun root(ctx: Context) = File(ctx.filesDir, "songs").apply { mkdirs() }
 
+    fun load(dir: File): SongInfo? =
+        try { SongInfo(dir, Chart.parse(File(dir, "chart.json").readText()), AlignData.load(dir)) } catch (e: Exception) { null }
+
     fun list(ctx: Context): List<SongInfo> =
         (root(ctx).listFiles() ?: emptyArray()).filter { it.isDirectory && !it.name.startsWith("tmp_") }
-            .mapNotNull {
-                try { SongInfo(it, Chart.parse(File(it, "chart.json").readText())) } catch (e: Exception) { null }
-            }.sortedBy { it.chart.title.lowercase() }
+            .mapNotNull { load(it) }.sortedBy { it.chart.title.lowercase() }
 
     /** Returns null on success, or a message the user can act on. */
     fun importZip(ctx: Context, uri: Uri): String? {

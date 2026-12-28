@@ -66,27 +66,62 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION") startActivityForResult(i, 42)
     }
 
+    private var recordingFor: SongInfo? = null
+    /** Asks for the real recording (an MP3 or similar) of a song that is already in the library, then lines it up with the notes. */
+    fun pickRecording(song: SongInfo) {
+        recordingFor = song
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*" }
+        @Suppress("DEPRECATION") startActivityForResult(i, 43)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun progressBox(): android.app.ProgressDialog =
+        android.app.ProgressDialog(this).apply {
+            setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL); max = 100; setCancelable(false); setMessage("Working..."); show()
+        }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 42 || resultCode != RESULT_OK || data == null) return
+        if (resultCode != RESULT_OK || data == null) return
+        if (requestCode == 43) {
+            val song = recordingFor ?: return
+            val uri = data.data ?: return
+            val box = progressBox()
+            Thread {
+                val e = SongAlign.addRecording(this, song.dir, uri) { msg, p -> runOnUiThread { box.setMessage(msg); box.progress = (p * 100).toInt() } }
+                runOnUiThread {
+                    box.dismiss()
+                    if (e != null) Toast.makeText(this, e, Toast.LENGTH_LONG).show()
+                    else Library.load(song.dir)?.let { showSong(it); Toast.makeText(this, "Recording matched to the notes", Toast.LENGTH_LONG).show() }
+                }
+            }.start()
+            return
+        }
+        if (requestCode != 42) return
         val uris = ArrayList<android.net.Uri>()
         data.clipData?.let { for (k in 0 until it.itemCount) uris.add(it.getItemAt(k).uri) }
         data.data?.let { uris.add(it) }
+        val named = uris.map { it to SongImport.displayName(this, it) }
+        val midi = named.firstOrNull { SongImport.isMidi(it.second) }
+        val audios = named.filter { SongImport.isAudio(it.second) }.map { it.first }
+        val box = if (midi != null && audios.size >= 2) progressBox() else null
         Thread {
             var ok = 0; var err: String? = null; var note = ""
-            val named = uris.map { it to SongImport.displayName(this, it) }
-            val midi = named.firstOrNull { SongImport.isMidi(it.second) }
             if (midi != null) {
-                // MIDI (e.g. a Songsterr export) plus, optionally, an audio file picked at the same time
-                val audio = named.firstOrNull { SongImport.isAudio(it.second) }
-                val e = SongImport.importMidi(this, midi.first, audio?.first)
-                if (e == null) { ok++; if (audio == null) note = " (no audio picked: you will hear a click track only)" } else err = e
+                // MIDI (e.g. a Songsterr export) plus, optionally, one or two audio files picked at the same time
+                val e = SongImport.importMidi(this, midi.first, audios) { msg, p -> runOnUiThread { box?.setMessage(msg); box?.progress = (p * 100).toInt() } }
+                if (e == null) {
+                    ok++
+                    if (audios.isEmpty()) note = " (no audio picked: you will hear a click track only)"
+                    else if (audios.size >= 2) note = " (real recording matched to the notes)"
+                } else err = e
             }
-            if (midi == null && named.any { SongImport.isAudio(it.second) })
+            if (midi == null && audios.isNotEmpty())
                 err = "That's only audio. Pick the MIDI file at the same time (select both in one go)."
             for ((u, n) in named) if (!SongImport.isMidi(n) && !SongImport.isAudio(n)) { val e = Library.importZip(this, u); if (e == null) ok++ else err = e }
             runOnUiThread {
+                box?.dismiss()
                 Toast.makeText(this, if (err != null && ok == 0) err else "Imported $ok song(s)$note", Toast.LENGTH_LONG).show()
                 if (screen is LibraryScreen) showLibrary()
             }

@@ -143,25 +143,55 @@ object SongImport {
     fun isMidi(name: String) = name.lowercase().let { it.endsWith(".mid") || it.endsWith(".midi") }
     fun isAudio(name: String) = name.substringAfterLast('.', "").lowercase() in audioExt
 
-    /** Returns null on success, or a message the user can act on. */
-    fun importMidi(ctx: Context, midi: Uri, audio: Uri?): String? {
+    fun importMidi(ctx: Context, midi: Uri, audio: Uri?): String? = importMidi(ctx, midi, listOfNotNull(audio)) { _, _ -> }
+
+    private fun audioSeconds(f: File): Double = try {
+        val r = MediaMetadataRetriever(); r.setDataSource(f.path)
+        val ms = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 0.0
+        r.release(); ms / 1000.0
+    } catch (e: Exception) { 0.0 }
+
+    /**
+     * MIDI plus up to two audio files. With one audio file it is the backing track. With two, the one whose onsets sit on the
+     * MIDI's drum hits is Songsterr's own render (the backing track, exactly in time with the notes) and the other is the real
+     * recording, which is lined up with the notes hit by hit. Returns null on success, or a message the user can act on.
+     */
+    fun importMidi(ctx: Context, midi: Uri, audios: List<Uri>, progress: (String, Float) -> Unit): String? {
         val tmp = File(File(ctx.filesDir, "songs").apply { mkdirs() }, "tmp_${System.nanoTime()}").apply { mkdirs() }
         try {
             val name = displayName(ctx, midi).substringBeforeLast('.').replace('_', ' ').trim()
             val (artist, title) = if (" - " in name) name.substringBefore(" - ").trim() to name.substringAfter(" - ").trim() else "" to name
-            var audioSeconds = 0.0
-            if (audio != null) {
-                val ext = displayName(ctx, audio).substringAfterLast('.', "mp3").lowercase()
-                val f = File(tmp, "backing.$ext")
-                (ctx.contentResolver.openInputStream(audio) ?: return "Couldn't open the audio file.").use { i -> f.outputStream().use { i.copyTo(it) } }
-                audioSeconds = try {
-                    val r = MediaMetadataRetriever(); r.setDataSource(f.path)
-                    val ms = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 0.0
-                    r.release(); ms / 1000.0
-                } catch (e: Exception) { 0.0 }
+            val files = ArrayList<File>()
+            for ((k, a) in audios.take(2).withIndex()) {
+                val ext = displayName(ctx, a).substringAfterLast('.', "mp3").lowercase()
+                val f = File(tmp, "audio$k.$ext")
+                (ctx.contentResolver.openInputStream(a) ?: return "Couldn't open the audio file.").use { i -> f.outputStream().use { i.copyTo(it) } }
+                files.add(f)
             }
             val bytes = ctx.contentResolver.openInputStream(midi)?.use { it.readBytes() } ?: return "Couldn't open the MIDI file."
-            val json = MidiChart.build(bytes, title.ifEmpty { "Untitled" }, artist, audioSeconds)
+            val t = title.ifEmpty { "Untitled" }
+            var json = MidiChart.build(bytes, t, artist, files.maxOfOrNull { audioSeconds(it) } ?: 0.0)
+            var alignWith: File? = null
+            if (files.size == 1) {
+                files[0].renameTo(File(tmp, "backing.${files[0].extension}"))
+                json = MidiChart.build(bytes, t, artist, audioSeconds(File(tmp, "backing.${files[0].extension}")))
+            } else if (files.size == 2) {
+                progress("Reading the audio...", 0.02f)
+                val chart = Chart.parse(json)
+                val p0 = Decoder.decode(files[0].path, chart.frames); progress("Reading the audio...", 0.08f)
+                val p1 = Decoder.decode(files[1].path, chart.frames); progress("Working out which file is which...", 0.14f)
+                val f0 = SongAlign.fit(p0, chart.notes); val f1 = SongAlign.fit(p1, chart.notes)
+                val refI = if (f0 >= f1) 0 else 1
+                val ref = files[refI]; val org = files[1 - refI]; val pr = if (refI == 0) p0 else p1; val po = if (refI == 0) p1 else p0
+                val refFile = File(tmp, "backing.${ref.extension}"); ref.renameTo(refFile)
+                val orgFile = File(tmp, "original.${org.extension}"); org.renameTo(orgFile)
+                json = MidiChart.build(bytes, t, artist, audioSeconds(refFile))
+                File(tmp, "chart.json").writeText(json)
+                val c2 = Chart.parse(json)
+                progress("Matching every drum hit to the recording...", 0.2f)
+                SongAlign.compute(tmp, c2, pr, po) { progress("Matching every drum hit to the recording...", 0.2f + 0.8f * it) }
+                alignWith = orgFile
+            }
             File(tmp, "chart.json").writeText(json)
             val label = (if (artist.isNotEmpty()) "$artist - $title" else title).replace(Regex("[^A-Za-z0-9 _.-]"), "_").ifEmpty { "Imported song" }
             val dest = File(tmp.parentFile, label)
@@ -170,7 +200,7 @@ object SongImport {
             return null
         } catch (e: IllegalArgumentException) {
             tmp.deleteRecursively(); return e.message
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             tmp.deleteRecursively(); return "Import failed: ${e.message}"
         }
     }

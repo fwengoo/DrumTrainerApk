@@ -51,13 +51,24 @@ class OptionsPanel(
 
     init {
         orientation = VERTICAL
-        fun sw(t: String, key: String) = themedSwitch(act, t, act.prefs.getBoolean(key, false)) { c ->
+        fun sw(t: String, key: String, def: Boolean = false) = themedSwitch(act, t, act.prefs.getBoolean(key, def)) { c ->
             act.prefs.edit().putBoolean(key, c).apply()
         }
         // Imported (Songsterr) songs have the drums mixed into the audio, so there is nothing to mute.
         if (audioFile(song.dir, "drums").exists()) addView(sw("Hear the drums (Hard only)", "drums"), lp(MATCH, WRAP))
         else addView(act.label("Drums are part of this recording, so they can't be muted.", 15f, Ui.DIM), lp(MATCH, WRAP))
         addView(sw("Metronome", "metro"), lp(MATCH, WRAP).apply { topMargin = act.dp(8) })
+        if (song.align != null) {
+            addView(sw("Play the real recording at 100% speed", "orig", true), lp(MATCH, WRAP).apply { topMargin = act.dp(8) })
+            addView(act.label("Every drum hit is lined up with the recording (${(song.align.matched * 100).toInt()}% matched closely). Below 100% speed the clean backing track plays instead.", 13f, Ui.DIM),
+                lp(MATCH, WRAP).apply { topMargin = act.dp(2) })
+        } else if (!showTiming && audioFile(song.dir, "backing").exists() && !audioFile(song.dir, "drums").exists()) {
+            val r = LinearLayout(act).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            r.addView(act.label("Real recording  ", 17f))
+            r.addView(act.button("Add MP3") { act.pickRecording(song) })
+            addView(r, lp(MATCH, WRAP).apply { topMargin = act.dp(10) })
+            addView(act.label("Pick the song's real MP3 and each drum hit is lined up with it automatically.", 13f, Ui.DIM), lp(MATCH, WRAP).apply { topMargin = act.dp(2) })
+        }
         val sp = LinearLayout(act).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         sp.addView(act.label("Speed  ", 17f))
         for (v in speeds) {
@@ -238,8 +249,12 @@ class SongScreen(private val act: MainActivity, private val song: SongInfo) : Sc
 
 class PlayScreen(
     private val act: MainActivity, private val song: SongInfo,
-    private val difficulty: Difficulty, private val notes: List<Note>, private val watch: Boolean = false
+    private val difficulty: Difficulty, private val synthNotes: List<Note>, private val watch: Boolean = false
 ) : Screen {
+    private var notes: List<Note> = synthNotes          // on the recording's timeline once the real recording is in use
+    private var chart: Chart = song.chart
+    private var usingOrig = false
+    private fun wantOrig() = song.align != null && audioFile(song.dir, "original").exists() && act.prefs.getBoolean("orig", true) && act.prefs.getFloat("speed", 1f) >= 0.995f
     private var scoreCard: View? = null
     private val kitMap = KitMiniMap(act)
     private val hint = act.label("", 16f, Ui.RED, true)
@@ -286,13 +301,25 @@ class PlayScreen(
         Thread {
             try {
                 // Songs imported from MIDI may have no audio (click only) and never have a separate drum stem.
-                val bf = audioFile(song.dir, "backing"); val df = audioFile(song.dir, "drums")
+                val al = song.align
+                val orig = wantOrig() && al != null
+                val bf = if (orig) audioFile(song.dir, "original") else audioFile(song.dir, "backing")
+                val df = audioFile(song.dir, "drums")
                 noMusic = !bf.exists()
                 val b = if (bf.exists()) Decoder.decode(bf.path, song.chart.frames) else Pcm(ShortArray(song.chart.frames * 2), song.chart.frames)
-                val d = if (df.exists()) Decoder.decode(df.path, song.chart.frames) else Pcm(ShortArray(b.frames * 2), b.frames)
-                val eng = AudioEngine(b.data, d.data, min(b.frames, d.frames), song.chart.beats, song.chart.beatDown)
+                val d = if (df.exists() && !orig) Decoder.decode(df.path, song.chart.frames) else Pcm(ShortArray(b.frames * 2), b.frames)
+                var ch = song.chart
+                if (orig && al != null) {
+                    // the chart moves onto the recording's timeline: each drum hit where it really happens, beats and length to match
+                    notes = synthNotes.map { Note(al.hit(it), it.lane) }.sortedBy { it.t }
+                    ch = Chart(ch.title, ch.artist, max(al.time(ch.duration), b.frames / AudioEngine.SR.toDouble()), b.frames, ch.bpm,
+                        DoubleArray(ch.beats.size) { al.time(ch.beats[it]) }, ch.beatDown, notes)
+                    usingOrig = true
+                } else usingOrig = false
+                chart = ch
+                val eng = AudioEngine(b.data, d.data, min(b.frames, d.frames), ch.beats, ch.beatDown)
                 act.runOnUiThread {
-                    val s = Session(song.chart, eng, notes); session = s; renderer.session = s
+                    val s = Session(ch, eng, notes); session = s; renderer.session = s
                     status.visibility = View.GONE
                     begin()                                   // no "Start" button: you are playing
                 }
@@ -395,6 +422,10 @@ class PlayScreen(
 
     private fun begin() {
         val s = session ?: return
+        if (song.align != null && wantOrig() != usingOrig) {      // speed or the recording switch changed: reload with the right audio
+            s.engine.stop(); act.hitListener = null; handler.removeCallbacksAndMessages(null)
+            act.show(PlayScreen(act, song, difficulty, synthNotes, watch)); return
+        }
         panelHost.visibility = View.GONE
         options.refresh(); applyDim()
         s.engine.speed = options.speed()
@@ -409,7 +440,8 @@ class PlayScreen(
         val skip = if (firstNote > 12.0) firstNote - 5.0 else 0.0
         val from = if (resume) max(0.0, s.pausedClock - 1.0) else skip
         if (!resume && skip > 0) say("Skipped ${skip.toInt()} s of intro with no drums.")
-        s.engine.start(from, if (resume) 0.0 else 60.0 / song.chart.bpm)
+        else if (!resume && usingOrig) say("Playing the real recording")
+        s.engine.start(from, if (resume) 0.0 else 60.0 / chart.bpm)
         s.speed = s.engine.effSpeed
         s.running = true; started = true
         if (!watch) act.hitListener = { lane, note, nanos ->
@@ -456,7 +488,7 @@ class PlayScreen(
             val g = sc.grade(p)
             pct.text = "${p.toInt()}%"; grade.text = g; grade.setTextColor(Ui.gradeColor(g))
             pts.text = "${(sc.earned * 100).toInt()} / ${(sc.maxScore * 100).toInt()}"
-            bar.value = (t / song.chart.duration).coerceIn(0.0, 1.0).toFloat()
+            bar.value = (t / chart.duration).coerceIn(0.0, 1.0).toFloat()
 
             val ns = sc.lastNs
             if (!watch && (System.nanoTime() - ns) < 450_000_000L) {
@@ -479,7 +511,7 @@ class PlayScreen(
                 } else { combo.text = ""; comboSub.text = "" }
                 lastCombo = c
             }
-            if (t > song.chart.duration + 1.5) { finish(); return }
+            if (t > chart.duration + 1.5) { finish(); return }
             handler.postDelayed(this, 40)
         }
     }
