@@ -34,6 +34,7 @@ public final class AlignCore {
         public double meanOffsetMs;     // median(orig - ref) over notes
     }
 
+    static final double MIN_CONF = Double.parseDouble(System.getProperty("align.minConf", "0.4"));
     static final int SR = 22050, N = 1024, HOP = 128;
     static final double FH = (double) HOP / SR, H2 = 2.0 * FH;
 
@@ -515,6 +516,16 @@ public final class AlignCore {
         final double[] map = m1;
         // ---- per-hit
         int n = noteT.length;
+        if (n < 4) {                         // nothing to measure: the smooth map is all there is
+            Result r0 = new Result();
+            int mn0 = (int) ((dur + 2) / r0.step) + 1; r0.map = new double[mn0];
+            double pv = -1e18;
+            for (int i = 0; i < mn0; i++) { double v = Math.max(pv, interpU(map, 0, 0.01, i * r0.step)); r0.map[i] = pv = v; }
+            r0.noteOrig = new double[n]; r0.noteConf = new float[n];
+            for (int i = 0; i < n; i++) r0.noteOrig[i] = interpU(map, 0, 0.01, noteT[i]);
+            pr.update(1f);
+            return r0;
+        }
         Integer[] ord = new Integer[n]; for (int i = 0; i < n; i++) ord[i] = i;
         final double[] nt = noteT;
         Arrays.sort(ord, new java.util.Comparator<Integer>() { public int compare(Integer a, Integer b) { return Double.compare(nt[a], nt[b]); } });
@@ -553,7 +564,7 @@ public final class AlignCore {
         for (int gi = 0; gi < ng; gi++) {
             double b = base.at(gt[gi]);
             for (int k : groups.get(gi)) {
-                noteOrig[k] = base.at(noteT[k]) + d[gi]; nc[k] = (float) conf[gi];
+                noteOrig[k] = base.at(noteT[k]) + (conf[gi] >= MIN_CONF ? d[gi] : 0.0); nc[k] = (float) conf[gi];
                 if (conf[gi] >= 0.6) good++;
             }
         }

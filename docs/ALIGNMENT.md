@@ -34,17 +34,24 @@ All numbers are for "Flying" by Anathema (Songsterr WAV against the MP3), measur
 | v1 | Whole-song chroma DTW | 50% | 56 ms |
 | v2 | + band-onset DTW in a +-0.35 s corridor | 72% | 78 ms |
 | v3 | + local envelope correlation, 2 s windows, two passes | 91% | 56 ms |
-| v4 | + per-hit patch matching (this is what ships) | see below | see below |
+| v4 | + per-hit patch matching (this is what ships) | measured per hit, see below | see below |
 
 Per-hit accuracy needs a known answer, so it is measured on audio that has been warped by a known amount (smooth drift, a 0.35 s start offset
-and 12 ms of random jitter):
+and 12 ms of random jitter). Three different random warps each:
 
 | Test (Java `AlignCore`, as shipped) | Typical error | Within 5 ms | Within 10 ms | Worst |
 |---|---|---|---|---|
-| Songsterr WAV warped, truth known | 2.7 ms | 94% | 100% | 11 ms |
-| Real MP3 warped (stress, truth = unwarped run + warp) | 17 ms | 82% | 91% | 151 ms |
+| Songsterr WAV warped, truth known (3 runs) | 2.7 to 2.9 ms | 94 to 95% | 100% | 11 to 22 ms |
+| Same, with loud pink noise added (-3 dB, hides many hits) | 6.5 ms | 88% | 98% | 69 ms |
+| Real MP3 warped (stress; truth = unwarped run + warp), hits matched with confidence 0.75 or more (48% of hits) | 4.2 ms | 89% | 100% | 61 ms |
+| Same, confidence 0.6 or more (73% of hits) | 8.2 ms | 88% | 98% | 107 ms |
+| Same, every hit including the unsure ones | 16 to 24 ms | 80 to 82% | 90 to 91% | 116 to 277 ms |
 
 Before the per-hit matching, the same clean test gave 10.5 ms typical error and a worst case of 92 ms, with only 88% of hits within 10 ms.
+
+Reading the table: the match confidence is trustworthy. Where a hit matches with confidence 0.75 or more, it lands within 10 ms every time in the test. On the real MP3
+of "Flying", 79% of the 939 drum hits match with confidence 0.6 or more. The rest (mostly hi-hats and cymbals buried under guitars, and the outro) are placed
+by the smooth map of their confident neighbours, which is where the large errors in the last row come from.
 
 Notes on reading these numbers:
 
