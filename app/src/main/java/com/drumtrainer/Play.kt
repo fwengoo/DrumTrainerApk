@@ -54,7 +54,9 @@ class OptionsPanel(
         fun sw(t: String, key: String) = themedSwitch(act, t, act.prefs.getBoolean(key, false)) { c ->
             act.prefs.edit().putBoolean(key, c).apply()
         }
-        addView(sw("Hear the drums (Hard only)", "drums"), lp(MATCH, WRAP))
+        // Imported (Songsterr) songs have the drums mixed into the audio, so there is nothing to mute.
+        if (audioFile(song.dir, "drums").exists()) addView(sw("Hear the drums (Hard only)", "drums"), lp(MATCH, WRAP))
+        else addView(act.label("Drums are part of this recording, so they can't be muted.", 15f, Ui.DIM), lp(MATCH, WRAP))
         addView(sw("Metronome", "metro"), lp(MATCH, WRAP).apply { topMargin = act.dp(8) })
         val sp = LinearLayout(act).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         sp.addView(act.label("Speed  ", 17f))
