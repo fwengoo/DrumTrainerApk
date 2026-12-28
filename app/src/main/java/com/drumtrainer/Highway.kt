@@ -90,7 +90,7 @@ void main(){
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
         GLES20.glViewport(0, 0, w, h)
         Matrix.perspectiveM(proj, 0, 50f, w.toFloat() / h, 0.1f, 80f)
-        Matrix.setLookAtM(view, 0, 0f, 2.5f, 3.0f, 0f, 0f, -6.5f, 0f, 1f, 0f)
+        Matrix.setLookAtM(view, 0, 0f, 2.5f, 3.0f, 0f, 0f, -3.2f, 0f, 1f, 0f)     // hit line sits about 15% up from the bottom edge
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
     }
 
@@ -200,8 +200,9 @@ void main(){
                 gem(lane, 0f, burst, 0.75f * (1f - age / 220f), 1f + age / 220f * 1.5f)
             }
         }
-        quad(-HW - 0.10f, HW + 0.10f, 0.10f, -0.10f, pink, 0.16f + 0.30f * pulse)
-        quad(-HW - 0.06f, HW + 0.06f, 0.025f + 0.012f * pulse, -0.025f - 0.012f * pulse, white, 0.9f)
+        quad(-HW - 0.14f, HW + 0.14f, 0.20f, -0.20f, pink, 0.14f + 0.22f * pulse)          // soft glow
+        quad(-HW - 0.08f, HW + 0.08f, 0.085f + 0.015f * pulse, -0.085f - 0.015f * pulse, pink, 0.60f)   // lime band
+        quad(-HW - 0.08f, HW + 0.08f, 0.045f + 0.012f * pulse, -0.045f - 0.012f * pulse, white, 1.0f)   // bright core
 
         // notes, far to near; the kick bars go underneath the pads
         val nt = s.noteT; val nl = s.noteLane

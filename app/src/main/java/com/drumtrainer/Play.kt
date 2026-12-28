@@ -365,13 +365,13 @@ class PlayScreen(
         scoreCard = card
         if (watch) card.visibility = View.GONE
         root.addView(card, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
-            .apply { setMargins(act.dp(24) + act.safe(), act.dp(18) + act.safe(), 0, 0) })
+            .apply { setMargins(act.dp(24) + act.safe(), act.dp(32) + act.safe(), 0, 0) })
 
         // combo, top centre
         val cb = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         cb.addView(combo); cb.addView(comboSub)
         root.addView(cb, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-            .apply { setMargins(0, act.dp(8) + act.safe(), 0, 0) })
+            .apply { setMargins(0, act.dp(24) + act.safe(), 0, 0) })
 
         // kit map, bottom left: pads in lane colours, lit when their note arrives
         val side = min(act.dp(230), (act.resources.displayMetrics.heightPixels * 0.42f).toInt())
@@ -388,12 +388,12 @@ class PlayScreen(
         val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         right.addView(judge)
         root.addView(right, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
-            .apply { setMargins(0, act.dp(96) + act.safe(), act.dp(28) + act.safe(), 0) })
+            .apply { setMargins(0, act.dp(108) + act.safe(), act.dp(28) + act.safe(), 0) })
 
-        root.addView(bar, FrameLayout.LayoutParams(MATCH, act.dp(10), Gravity.BOTTOM)
-            .apply { setMargins(act.dp(16), 0, act.dp(16), act.dp(10)) })
+        root.addView(bar, FrameLayout.LayoutParams(MATCH, act.dp(12), Gravity.TOP)
+            .apply { setMargins(act.dp(16) + act.safe(), act.dp(6) + act.safe(), act.dp(16) + act.safe(), 0) })
         root.addView(act.button("II") { pausePressed() }, FrameLayout.LayoutParams(act.dp(70), act.dp(56), Gravity.TOP or Gravity.END)
-            .apply { setMargins(0, act.dp(18) + act.safe(), act.dp(20) + act.safe(), 0) })
+            .apply { setMargins(0, act.dp(32) + act.safe(), act.dp(20) + act.safe(), 0) })
     }
 
     /** The pause menu. */
